@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Git 工作流规则",
+    "description": "对所有 DSH 会话全局生效的 Git 工作流规则：把规则注入系统提示，并拦截 git、gh、shell 与 GitHub MCP 调用。写操作必须获得明确的人类授权，禁止 git add、禁止直接提交或推送到 master/main、禁止 force push，并按既定流程提交和创建 PR。"
+  }
+}

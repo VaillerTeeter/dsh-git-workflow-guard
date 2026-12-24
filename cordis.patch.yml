@@ -1,0 +1,3 @@
+- insert:
+    - id: git-workflow-guard
+      name: '@local/git-workflow-guard'

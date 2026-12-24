@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Git workflow rules",
+    "description": "Global, always-on Git workflow policy for every DSH session. Injects the rules into the system prompt and guards git, gh, shell, and GitHub MCP calls: writes need explicit human authorization, git add is blocked, master/main is protected, force push is forbidden, and commit/PR flows follow the configured workflow."
+  }
+}

@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { analyzeAuthorization, authorizationStatus, latestUserPrompt } from '../src/host/authorization.js';
+
+const list = (set) => [...set].sort();
+
+test('explicit write triggers map to the correct operation categories', () => {
+  assert.deepEqual(list(analyzeAuthorization('提交').allowed), ['commit']);
+  const both = analyzeAuthorization('请帮我提交并推送');
+  assert.deepEqual(list(both.allowed), ['commit', 'push']);
+  assert.deepEqual(list(analyzeAuthorization('push').allowed), ['push']);
+  assert.deepEqual(list(analyzeAuthorization('推送一下').allowed), ['push']);
+  assert.deepEqual(list(analyzeAuthorization('请创建分支 feat/demo 并提交').allowed), ['branch', 'commit']);
+  assert.deepEqual(list(analyzeAuthorization('切换到 fix/bug 分支').allowed), ['branch']);
+  assert.deepEqual(list(analyzeAuthorization('创建 PR').allowed), ['pr']);
+  assert.deepEqual(list(analyzeAuthorization('open a pull request').allowed), ['pr']);
+  assert.deepEqual(list(analyzeAuthorization('合并这个 PR').allowed), ['merge']);
+  assert.deepEqual(list(analyzeAuthorization('merge').allowed), ['merge']);
+  assert.deepEqual(list(analyzeAuthorization('直接改 GitHub 上的文件').allowed), ['remoteFile']);
+  assert.deepEqual(list(analyzeAuthorization('use push_files to update the remote file directly').allowed), ['remoteFile']);
+});
+
+test('non-trigger completion phrases never authorize a write', () => {
+  for (const text of ['改完了', '做好了', '完成了', '写好了', 'already done', 'finished']) {
+    const result = analyzeAuthorization(text);
+    assert.deepEqual(list(result.allowed), [], text);
+    assert.deepEqual(list(result.ambiguous), [], text);
+  }
+});
+
+test('PR wording containing 提交 is not treated as a local commit trigger', () => {
+  const pr = analyzeAuthorization('提交这个 PR');
+  assert.deepEqual(list(pr.allowed), ['pr']);
+  const both = analyzeAuthorization('请创建 PR 然后合并');
+  assert.deepEqual(list(both.allowed), ['merge', 'pr']);
+  assert.equal(both.allowed.has('commit'), false);
+});
+
+test('negations do not authorize, including English contractions', () => {
+  for (const [text, category] of [
+    ['不要提交', 'commit'],
+    ['先别 push', 'push'],
+    ['不要合并这个 PR', 'merge'],
+    ["don't commit yet", 'commit'],
+    ["do not push this", 'push'],
+    ['never merge that', 'merge'],
+  ]) {
+    const result = analyzeAuthorization(text);
+    assert.equal(result.allowed.has(category), false, text);
+    assert.equal(result.negated.has(category), true, text);
+  }
+  // A positive request after a negated different clause still works.
+  const mixed = analyzeAuthorization('不要运行测试，直接提交');
+  assert.deepEqual(list(mixed.allowed), ['commit']);
+  const clauses = analyzeAuthorization('不要提交这个 PR，只创建 PR');
+  assert.equal(clauses.allowed.has('commit'), false);
+  assert.equal(clauses.allowed.has('pr'), true);
+  // Positive idiomatic "don't forget" / "别忘了".
+  assert.deepEqual(list(analyzeAuthorization('别忘了提交').allowed), ['commit']);
+  assert.deepEqual(list(analyzeAuthorization("don't forget to commit").allowed), ['commit']);
+});
+
+test('questions, rule discussions, and quoted trigger words are ambiguous instead of allowed', () => {
+  const ambiguousPrompts = [
+    '能提交吗？',
+    '可以帮我提交吗',
+    '如果我说提交就执行',
+    '规则里的 commit 是什么意思',
+    '把 commit message 改成英文',
+    'commit message 怎么改？',
+    '合并冲突怎么解决？',
+    'does 提交 count as authorization?',
+  ];
+  for (const text of ambiguousPrompts) {
+    const result = analyzeAuthorization(text);
+    assert.equal(result.allowed.size, 0, `should not allow: ${text}`);
+    assert.ok(result.ambiguous.size > 0, `should be ambiguous: ${text}`);
+  }
+  assert.equal(authorizationStatus(analyzeAuthorization('能提交吗？'), ['commit']), 'ambiguous');
+  assert.equal(authorizationStatus(analyzeAuthorization('提交'), ['commit']), 'allowed');
+  assert.equal(authorizationStatus(analyzeAuthorization('改完了'), ['commit']), 'missing');
+});
+
+test('latestUserPrompt selects only the latest original human message', () => {
+  const agent = {
+    session: {
+      deriveMessages() {
+        return [
+          { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '改完了' }] },
+          { role: 'assistant', source: { kind: 'model' }, content: [{ type: 'text', text: '请提交' }] },
+          { role: 'user', source: { kind: 'plugin', plugin: 'reminder' }, content: [{ type: 'text', text: '提交' }] },
+          { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '整理后请提交。' }, { type: 'image' }] },
+        ];
+      },
+    },
+  };
+  assert.equal(latestUserPrompt(agent), '整理后请提交。');
+  assert.equal(latestUserPrompt({ session: { deriveMessages() { throw new Error('closed'); } } }), '');
+  assert.equal(latestUserPrompt(null), '');
+
+  const pluginOnly = {
+    session: {
+      deriveMessages() {
+        return [{ role: 'user', source: { kind: 'plugin' }, content: [{ type: 'text', text: '提交' }] }];
+      },
+    },
+  };
+  assert.equal(latestUserPrompt(pluginOnly), '');
+  assert.deepEqual(list(analyzeAuthorization(latestUserPrompt(pluginOnly)).allowed), []);
+});
