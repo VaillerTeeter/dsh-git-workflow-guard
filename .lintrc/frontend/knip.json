@@ -1,0 +1,42 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+
+  "entry": ["src/index.js", "test/**/*.mjs"],
+
+  "project": ["src/**/*.js", "test/**/*.mjs"],
+
+  "ignore": [
+    ".github/**",
+    ".lintrc/**",
+    ".vscode/**",
+    "node_modules/**",
+    "dist/**",
+    "build/**",
+    "coverage/**",
+    "test/.tmp-*/**",
+    "*.config.{js,ts,mjs,cjs}",
+    "eslint.config.*",
+    "prettier.config.*"
+  ],
+
+  "ignoreDependencies": [],
+  "ignoreBinaries": [],
+  "includeEntryExports": true,
+
+  "rules": {
+    "files": "error",
+    "dependencies": "error",
+    "devDependencies": "error",
+    "optionalPeerDependencies": "error",
+    "unlisted": "error",
+    "binaries": "error",
+    "unresolved": "error",
+    "exports": "error",
+    "nsExports": "error",
+    "classMembers": "error",
+    "types": "error",
+    "nsTypes": "error",
+    "enumMembers": "error",
+    "duplicates": "error"
+  }
+}

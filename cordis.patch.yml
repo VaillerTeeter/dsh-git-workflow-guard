@@ -1,0 +1,3 @@
+- insert:
+    - id: git-workflow-guard
+      name: 'dsh-git-workflow-guard'

@@ -1,0 +1,45 @@
+---
+# ls-lint 配置 — dsh-git-workflow-guard 文件命名规范
+# 文档：https://ls-lint.org/2.x/configuration/the-rules.html
+# 用法：ls-lint --config .lintrc/general/.ls-lint.yml
+
+ls:
+  # ============================================================
+  # 默认全局规则（适用于所有未单独配置的目录）
+  # ============================================================
+  .default:
+    .js: kebab-case | camelCase | PascalCase
+    .mjs: kebab-case
+    .test.mjs: kebab-case
+    .json: kebab-case | camelCase | regex:[A-Z._-]+
+    .yaml: kebab-case | regex:[A-Z._-]+
+    .yml: kebab-case | regex:[A-Z._-]+
+    .patch.yml: kebab-case
+    .md: SCREAMING_SNAKE_CASE | kebab-case | regex:[A-Z._-]+
+    .svg: kebab-case
+
+  # ============================================================
+  # 源代码目录
+  # ============================================================
+  src:
+    .js: camelCase | kebab-case
+
+  # ============================================================
+  # GitHub 模板和配置
+  # ============================================================
+  .github:
+    .yml: kebab-case
+    .yaml: kebab-case
+    .json: kebab-case
+
+  .github/ISSUE_TEMPLATE:
+    .md: snake_case
+
+# ============================================================
+# 忽略规则（精确路径或 glob）
+# ============================================================
+ignore:
+  - .git
+  - node_modules
+  - coverage
+  - .lintrc

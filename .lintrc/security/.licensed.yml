@@ -1,0 +1,16 @@
+---
+# GitHub Licensed configuration — dsh-git-workflow-guard has no runtime dependencies
+# https://github.com/github/licensed
+
+sources:
+  npm: true
+
+allowed:
+  - mit
+  - apache-2.0
+  - bsd-2-clause
+  - bsd-3-clause
+  - isc
+  - cc0-1.0
+  - unlicense
+  - 0bsd
