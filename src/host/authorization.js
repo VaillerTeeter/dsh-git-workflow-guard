@@ -8,7 +8,7 @@
  */
 
 const CATEGORY_NAMES = Object.freeze([
-  'commit', 'history', 'push', 'branch', 'pr', 'prEdit', 'prClose', 'merge', 'review', 'comment',
+  'commit', 'history', 'emptyMaster', 'graft', 'push', 'branch', 'pr', 'prEdit', 'prClose', 'merge', 'review', 'comment',
   'issue', 'remoteFile', 'init', 'remote', 'sync',
 ]);
 
@@ -23,6 +23,19 @@ const TRIGGER_SPECS = {
   history: [
     { regex: /(?:改写|重写|修正|修复|修改|整理|格式化|折行|重新排版|重排|改一下|改)\s*(?:一下)?\s*(?:历史提交|提交历史|历史记录|历史|旧的?提交|commit\b)/giu },
     { regex: /\b(?:rewrite|reword|reformat|repair|fix|amend|edit)\b[^.!?\n]{0,30}\b(?:history|commits?)\b/giu },
+  ],
+  emptyMaster: [
+    { regex: /空的?\s*(?:master|main|主分支)\s*(?:分支|基线)?/giu },
+    { regex: /空的?\s*(?:init\s*提交|初始提交|根提交)/giu },
+    { regex: /(?:初始化|创建|新建|建)[^。！？.!?\n]{0,24}空的?\s*(?:master|main|主分支)/giu },
+    { regex: /\b(?:empty|blank|orphan)\s+(?:(?:master|main)\s+)?(?:branch|init(?:\s+commit)?|initial\s+commit|root\s+commit)\b/giu },
+    { regex: /\b(?:create|make|add)\b[^.!?\n]{0,30}\b(?:empty|blank)\s+(?:master|main)\s+branch\b/giu },
+  ],
+  graft: [
+    { regex: /\brebase\b/giu },
+    { regex: /(?:嫁接|挂接|接续|重挂|重新挂载)\s*(?:到|在|至)?\s*(?:master|main|主分支|基线分支)/giu },
+    { regex: /(?:接到|挂到|基于|嫁接到?)[^。！？.!?\n]{0,12}(?:master|main|主分支)/giu },
+    { regex: /\b(?:graft|reparent)\b[^.!?\n]{0,30}\b(?:onto|to|on)\b[^.!?\n]{0,24}\b(?:master|main|base|root)\b/giu },
   ],
   push: [
     { regex: /推送/gu },

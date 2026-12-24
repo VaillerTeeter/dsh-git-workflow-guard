@@ -91,6 +91,47 @@ test('commit-message maintenance wording is recognized as history authorization'
   assert.equal(meta.ambiguous.has('history'), true);
 });
 
+test('empty master baseline wording is recognized as its own authorization category', () => {
+  for (const phrase of [
+    '然后3个插件，都建一个，空的master分支，分支上一个空的init提交',
+    '创建一个空的 master 分支',
+    '空的 init 提交',
+    'create an empty master branch with an empty initial commit',
+    'empty root commit',
+  ]) {
+    const result = analyzeAuthorization(phrase);
+    assert.equal(result.allowed.has('emptyMaster'), true, phrase);
+    assert.equal(result.allowed.has('history'), false, phrase);
+  }
+  const negated = analyzeAuthorization('不要创建空的 master 分支');
+  assert.equal(negated.allowed.has('emptyMaster'), false);
+  assert.equal(negated.negated.has('emptyMaster'), true);
+  const meta = analyzeAuthorization('怎么创建空的 master 分支？');
+  assert.equal(meta.allowed.has('emptyMaster'), false);
+  assert.equal(meta.ambiguous.has('emptyMaster'), true);
+});
+
+test('rebase and graft wording is recognized as graft authorization', () => {
+  for (const phrase of [
+    '然后三个插件都做一下rebase，懂我意思吧？嫁接到主分支上那种',
+    '把功能分支嫁接到 master',
+    'rebase feature onto master',
+    'graft commits onto the master branch',
+    'reparent feature commits onto main',
+  ]) {
+    const result = analyzeAuthorization(phrase);
+    assert.equal(result.allowed.has('graft'), true, phrase);
+    assert.equal(result.allowed.has('history'), false, phrase);
+    assert.equal(result.allowed.has('emptyMaster'), false, phrase);
+  }
+  const negated = analyzeAuthorization('不要 rebase');
+  assert.equal(negated.allowed.has('graft'), false);
+  assert.equal(negated.negated.has('graft'), true);
+  const meta = analyzeAuthorization('rebase 有什么风险？');
+  assert.equal(meta.allowed.has('graft'), false);
+  assert.equal(meta.ambiguous.has('graft'), true);
+});
+
 test('PR wording containing 提交 is not treated as a local commit trigger', () => {
   const pr = analyzeAuthorization('提交这个 PR');
   assert.deepEqual(list(pr.allowed), ['pr']);

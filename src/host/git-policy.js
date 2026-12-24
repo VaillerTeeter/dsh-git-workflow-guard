@@ -229,16 +229,29 @@ function evaluateBranchRename(invocation, context) {
 }
 
 const OBJECT_ID = /^[0-9a-f]{40,64}$/iu;
+const EMPTY_TREE_OIDS = new Set([
+  '4b825dc642cb6eb9a060e54bf8d69288fbee4904',
+  '6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321',
+]);
 
-function historyAuthorization(context) {
-  return decideAuthorization(context.auth, ['history'], 'local commit-message maintenance', '本地提交说明维护');
+function isZeroOid(value) {
+  return typeof value === 'string' && /^0{40,64}$/u.test(value);
 }
 
-function inspectCleanFeature(invocation, context, purpose) {
+function branchHistoryAuthorization(context) {
+  return decideAuthorization(
+    context.auth,
+    ['history', 'graft'],
+    'guarded branch history maintenance',
+    '受控分支历史维护',
+  );
+}
+
+function inspectCleanFeature(invocation, context, purpose, requireClean = true) {
   const inspect = context.inspectRepository || defaultInspectRepository;
   let repository;
   try {
-    repository = inspect(invocation.cwd, { checkStaged: false, checkClean: true });
+    repository = inspect(invocation.cwd, { checkStaged: false, checkClean: requireClean });
   } catch (error) {
     return { decision: denyDecision(`Git workflow rule: could not verify the repository before ${purpose}: ${error.message}. Refusing the operation.`) };
   }
@@ -253,7 +266,7 @@ function inspectCleanFeature(invocation, context, purpose) {
       ),
     };
   }
-  if (repository.hasUncommittedChanges !== false) {
+  if (requireClean && repository.hasUncommittedChanges !== false) {
     return { decision: denyDecision(`Git workflow rule: ${purpose} requires a clean tracked working tree and index. Commit or discard tracked changes first.`) };
   }
   return { repository };
@@ -261,12 +274,28 @@ function inspectCleanFeature(invocation, context, purpose) {
 
 function evaluateCommitTree(invocation, context) {
   if (context.terminal) return denyDecision(TERMINAL_WRITE_MESSAGE);
-  const authorization = historyAuthorization(context);
-  if (authorization.kind !== 'allow') return authorization;
   if (invocation.indirect) {
-    return denyDecision('Git workflow rule: --git-dir/--work-tree overrides are not allowed for guarded commit-message maintenance.');
+    return denyDecision('Git workflow rule: --git-dir/--work-tree overrides are not allowed for guarded commit-tree operations.');
   }
   const args = invocation.args;
+  const messageFile = args.length === 3 ? args[2] : args[4];
+  const validMessageFile = typeof messageFile === 'string' && messageFile !== '' && !messageFile.startsWith('-');
+  const emptyMasterShape = (
+    args.length === 3
+    && EMPTY_TREE_OIDS.has(args[0]?.toLowerCase())
+    && args[1] === '-F'
+    && validMessageFile
+  );
+  if (emptyMasterShape) {
+    return decideAuthorization(
+      context.auth,
+      ['emptyMaster', 'history'],
+      'empty master baseline commit',
+      '空 master 基线提交',
+    );
+  }
+  const authorization = branchHistoryAuthorization(context);
+  if (authorization.kind !== 'allow') return authorization;
   const shapeOk = (
     args.length === 3
     && OBJECT_ID.test(args[0])
@@ -278,10 +307,9 @@ function evaluateCommitTree(invocation, context) {
     && OBJECT_ID.test(args[2])
     && args[3] === '-F'
   );
-  const messageFile = args.length === 3 ? args[2] : args[4];
-  if (!shapeOk || typeof messageFile !== 'string' || messageFile === '' || messageFile.startsWith('-')) {
+  if (!shapeOk || !validMessageFile) {
     return denyDecision(
-      'Git workflow rule: guarded commit-message maintenance accepts only '
+      'Git workflow rule: guarded history maintenance accepts only '
       + 'git commit-tree <tree-oid> [-p <parent-oid>] -F <message-file>. Merge commits, extra options, and arbitrary treeish expressions are not allowed.',
     );
   }
@@ -290,19 +318,42 @@ function evaluateCommitTree(invocation, context) {
 
 function evaluateUpdateRef(invocation, context) {
   if (context.terminal) return denyDecision(TERMINAL_WRITE_MESSAGE);
-  const authorization = historyAuthorization(context);
-  if (authorization.kind !== 'allow') return authorization;
   if (invocation.indirect) {
-    return denyDecision('Git workflow rule: --git-dir/--work-tree overrides are not allowed for guarded commit-message maintenance.');
+    return denyDecision('Git workflow rule: --git-dir/--work-tree overrides are not allowed for guarded update-ref operations.');
   }
   const args = invocation.args;
+  const emptyMasterShape = (
+    args.length === 3
+    && args[0] === 'refs/heads/master'
+    && OBJECT_ID.test(args[1])
+    && !isZeroOid(args[1])
+    && args[2] === '0'.repeat(args[1].length)
+  );
+  if (emptyMasterShape) {
+    const authorization = decideAuthorization(
+      context.auth,
+      ['emptyMaster'],
+      'empty master branch creation',
+      '空 master 分支创建',
+    );
+    if (authorization.kind !== 'allow') return authorization;
+    // Creating a brand-new ref object does not touch the working tree or index,
+    // so existing tracked changes are harmless for this baseline-only action.
+    const inspected = inspectCleanFeature(invocation, context, 'guarded empty master branch creation', false);
+    if (inspected.decision) return inspected.decision;
+    return allowDecision();
+  }
+  const authorization = branchHistoryAuthorization(context);
+  if (authorization.kind !== 'allow') return authorization;
   if (args.length !== 3 || !args[0].startsWith('refs/heads/') || !OBJECT_ID.test(args[1]) || !OBJECT_ID.test(args[2])) {
     return denyDecision(
       'Git workflow rule: guarded update-ref accepts only '
       + 'git update-ref refs/heads/<current-feature-branch> <new-oid> <expected-old-oid> with compare-and-swap.',
     );
   }
-  const inspected = inspectCleanFeature(invocation, context, 'guarded update-ref');
+  const graftAuthorized = context.auth?.allowed?.has?.('graft') === true;
+  const purpose = graftAuthorized ? 'guarded feature-branch re-parenting' : 'guarded update-ref';
+  const inspected = inspectCleanFeature(invocation, context, purpose, !graftAuthorized);
   if (inspected.decision) return inspected.decision;
   if (args[0] !== `refs/heads/${inspected.repository.branch}`) {
     return denyDecision(`Git workflow rule: guarded update-ref may move only the current branch refs/heads/${inspected.repository.branch}; received "${args[0]}".`);
@@ -489,7 +540,7 @@ export function evaluateGitInvocation(invocation, context) {
   }
   return denyDecision(
     `Git workflow rule: git ${subcommand || '(unknown)'} is not permitted. `
-    + 'Only the documented read-only commands plus explicitly authorized guarded git init, branch rename, commit-tree/update-ref for commit-message maintenance, remote add, fetch, switch, commit, and push are allowed; '
+    + 'Only the documented read-only commands plus explicitly authorized guarded git init, branch rename, commit-tree/update-ref for commit-message maintenance or empty master baseline creation, remote add, fetch, switch, commit, and push are allowed; '
     + 'all other git write subcommands are forbidden.',
   );
 }
