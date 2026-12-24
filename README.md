@@ -20,6 +20,8 @@
 | 本地 `git commit` | `提交`、`commit` |
 | `git push` | `push`、`推送` |
 | 创建/切换到本地功能分支、切回基线分支 | `创建分支`、`建分支`、`切换到 … 分支`、`切回 main`、`create branch`、`switch branch`、`switch to main` 等带创建/切换动词的表达；或与 `提交` 同时出现时自动允许先建功能分支 |
+| 重命名当前本地分支（`git branch -m/--move`） | `重命名分支`、`分支改名`、`把 master 改名为 … 分支`、`rename branch` 等明确分支授权；目标必须是 `feat/`、`fix/`、`chore/` 分支 |
+| 修改已有提交的说明（Git 底层对象维护） | `改一下commit`、`重写历史`、`修复旧提交`、`reword commits`、`rewrite history` 等明确维护授权；只能用于重排本地提交说明，不能改变内容或文件树 |
 | 修改已有 PR（`update_pull_request` 的标题/正文/reviewers/draft/base/重新打开） | `修改 PR`、`更新 PR`、`把 PR 标题改成…`、`update PR`、`PR title should be changed` 等 |
 | 关闭 PR（`update_pull_request` 的 `state: "closed"`） | 必须另外明确说 `关闭 PR`、`close PR` 等；只说“修改 PR”不授权关闭 |
 | PR 评审（`pull_request_review_write`、`add_comment_to_pending_review`） | `review`、`评审`、`审查`、`代码审查`；行内评论也可以用“评论”类触发 |
@@ -58,6 +60,9 @@
 |---|---|
 | `git switch -c feat\|fix\|chore/<description>`、`git switch <已有功能分支>` | 最新消息有明确“提交”或“建分支”类授权；目标必须匹配 `feat/`、`fix/`、`chore/` 前缀；拒绝 `--force-create`、`--detach`、`--orphan` 等选项 |
 | `git switch main`、`git switch master`，「切回/切换到主分支」 | 最新消息有明确“提交”或“建分支”类授权；只允许直接切换到已有基线分支，不能用 `-c/--create` 创建 `main/master` |
+| `git branch -m <new-name>`、`git branch --move <new-name>`、`--move=<new-name>` | 只需明确分支授权；**只能重命名当前本地分支**，且新名字必须匹配 `feat/`、`fix/`、`chore/` 前缀；现有提交随分支一起移动，不改写历史；拒绝 `-M`/force、显式指定旧分支再给新名字、`-d/-D/--delete` 和其他 branch 写形式；`--git-dir/--work-tree` 与 `terminal_send` 写同样拒绝 |
+| `git commit-tree <tree-oid> [-p <parent-oid>] -F <message-file>` | 必须使用独立的 `history` 授权；只接受一个 40-64 位十六进制 tree OID、最多一个 `-p` parent OID 和必需的 `-F` 消息文件；拒绝 merge 多 parent、`-m`、额外选项、任意 treeish 表达式、间接 `--git-dir/--work-tree` 和 `terminal_send` 写 |
+| `git update-ref refs/heads/<current-feature-branch> <new-oid> <expected-old-oid>` | 必须使用独立的 `history` 授权；只接受三个参数且必须带旧值 CAS；当前分支必须是 `feat/`、`fix/`、`chore/`，且与目标 ref 完全一致；工作区与暂存区必须干净；不得移动 master/main、tag 或其他 ref；间接 `--git-dir/--work-tree` 和 `terminal_send` 写同样拒绝 |
 | `git init` | 最新消息有明确“初始化仓库 / 初始化 git / git init”授权；只允许普通初始化及 `-q/--quiet`、`--bare`、`-b/--initial-branch`、最多一个目标目录；`--separate-git-dir`、`--template` 等其他选项拒绝 |
 | `git remote add <name> <url>` | 最新消息有明确“添加远程 / 配置 remote / 关联远程仓库”授权；只接受不带额外选项的三参数形式；`set-url`、`remove`、`rename` 等仍拒绝 |
 | `git fetch` | 最新消息有明确 `fetch / 同步远端 / 拉取远端` 授权；拒绝 `--upload-pack`、`--exec`、`--server-option`、`--config` 等可覆盖传输或执行辅助程序的选项；`pull/merge/rebase` 仍拒绝 |
@@ -67,7 +72,7 @@
 其他所有 Git 写命令全部禁止，包括：
 
 - `git add` **永远禁止**（原规则：用户手动暂存）；提交时暂存区为空会返回：`Git workflow rule: Staging area is empty. Please stage files with git add first.`
-- `checkout`、`pull`、`clone`、`merge`、`rebase`、`cherry-pick`、`revert`、`reset`、`restore`、`rm`、`mv`、`tag`、`config`、`clean`、`am`、`apply`、`stash` 除 `list`、`branch` 的写形式、除单列 `remote add <name> <url>` 外的 remote 写形式，以及任何未知子命令。
+- `checkout`、`pull`、`clone`、`merge`、`rebase`、`cherry-pick`、`revert`、`reset`、`restore`、`rm`、`mv`、`tag`、`config`、`clean`、`am`、`apply`、`stash` 除 `list`、`branch` 中仅允许的当前分支改名以外的写形式、除单列 `remote add <name> <url>` 外的 remote 写形式，以及任何未知子命令。
 
 ### 分支和暂存区如何校验
 
@@ -151,12 +156,12 @@ npm test
 
 使用 Node 内置 `node:test`，覆盖：
 
-- 授权关键词、否定、疑问、规则讨论、PR/commit 区分，init/remote/fetch/基线切换触发词，以及 prEdit/prClose/review/comment/issue 分类隔离；
+- 授权关键词、否定、疑问、规则讨论、PR/commit 区分，init/remote/fetch/基线切换/分支改名/提交说明维护触发词，以及 history/prEdit/prClose/review/comment/issue 分类隔离；
 - shell 分段/tokenizer、多命令、引号、`-C`、`cd`、`git add` 永远拒绝；
-- 分支命名/保护、基线分支切换、生命周期例外（init/remote add/fetch 的参数边界）、commit 暂存区/分支/参数校验、全新仓库首提交例外、push force/master/refspec 校验（含真实临时 Git 仓库测试）；
+- 分支命名/保护、基线分支切换、当前分支受控改名（含 force/指定旧分支/删除等拒绝边界）、受控提交说明维护（仅严格形式的 `commit-tree` 与干净功能分支当前 ref 的 CAS `update-ref` 可通过，其余 rebase/reset/filter-branch 等仍拒绝）、生命周期例外（init/remote add/fetch 的参数边界）、commit 暂存区/分支/参数校验、全新仓库首提交例外、push force/master/refspec 校验（含真实临时 Git 仓库测试）；
 - gh 只读、API GET/POST/graphql 校验；
 - MCP 只读工具、14 个允许写工具的关键词 + 二次确认、`create_pull_request` 结构校验、`update_pull_request` 关闭单独授权、未授权/歧义/拒绝其他写工具；
 - `apply()` 注册 prompt/pre-execute/guard 及 mock ctx 的 allow/deny/ask 行为；
 - 清单、图标、locale、文件列表一致性。
 
-当前共 39 项测试，`npm test` 全部通过。
+当前共 44 项测试，`npm test` 全部通过。

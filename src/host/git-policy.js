@@ -193,6 +193,123 @@ function evaluateSwitch(invocation, context) {
   return allowDecision();
 }
 
+function parseBranchRenameArgs(args) {
+  let target = null;
+  if (args.length === 2 && (args[0] === '-m' || args[0] === '--move')) {
+    target = args[1];
+  } else if (args.length === 1 && args[0].startsWith('--move=')) {
+    target = args[0].slice('--move='.length);
+  } else {
+    return {
+      error: 'guarded git branch rename accepts only git branch -m <new-name> or '
+        + 'git branch --move <new-name> for the current local branch',
+    };
+  }
+  if (!target || target.startsWith('-')) return { error: 'git branch rename is missing the new branch name' };
+  return { target };
+}
+
+function evaluateBranchRename(invocation, context) {
+  if (context.terminal) return denyDecision(TERMINAL_WRITE_MESSAGE);
+  const authorization = decideAuthorization(context.auth, ['branch'], 'local branch rename', '本地分支改名');
+  if (authorization.kind !== 'allow') return authorization;
+  if (invocation.indirect) {
+    return denyDecision('Git workflow rule: --git-dir/--work-tree overrides are not allowed for guarded branch renames.');
+  }
+  const parsed = parseBranchRenameArgs(invocation.args);
+  if (parsed.error) return denyDecision(`Git workflow rule: ${parsed.error}.`);
+  if (!isFeatureBranch(parsed.target)) {
+    return denyDecision(
+      `Git workflow rule: guarded git branch -m may only rename the current local branch to a feature branch named `
+      + `feat/<description>, fix/<description>, or chore/<description>; "${parsed.target}" does not match. `
+      + 'Force rename -M, renaming another branch, branch deletion, and other branch writes remain forbidden.',
+    );
+  }
+  return allowDecision();
+}
+
+const OBJECT_ID = /^[0-9a-f]{40,64}$/iu;
+
+function historyAuthorization(context) {
+  return decideAuthorization(context.auth, ['history'], 'local commit-message maintenance', '本地提交说明维护');
+}
+
+function inspectCleanFeature(invocation, context, purpose) {
+  const inspect = context.inspectRepository || defaultInspectRepository;
+  let repository;
+  try {
+    repository = inspect(invocation.cwd, { checkStaged: false, checkClean: true });
+  } catch (error) {
+    return { decision: denyDecision(`Git workflow rule: could not verify the repository before ${purpose}: ${error.message}. Refusing the operation.`) };
+  }
+  if (!repository.ok) {
+    return { decision: denyDecision(`Git workflow rule: could not verify the current branch and working tree before ${purpose} (${repository.reason}). Refusing the operation.`) };
+  }
+  if (!isFeatureBranch(repository.branch)) {
+    return {
+      decision: denyDecision(
+        `Git workflow rule: ${purpose} is allowed only on a feature branch named feat/<description>, `
+        + `fix/<description>, or chore/<description>; the current branch is "${repository.branch}".`,
+      ),
+    };
+  }
+  if (repository.hasUncommittedChanges !== false) {
+    return { decision: denyDecision(`Git workflow rule: ${purpose} requires a clean tracked working tree and index. Commit or discard tracked changes first.`) };
+  }
+  return { repository };
+}
+
+function evaluateCommitTree(invocation, context) {
+  if (context.terminal) return denyDecision(TERMINAL_WRITE_MESSAGE);
+  const authorization = historyAuthorization(context);
+  if (authorization.kind !== 'allow') return authorization;
+  if (invocation.indirect) {
+    return denyDecision('Git workflow rule: --git-dir/--work-tree overrides are not allowed for guarded commit-message maintenance.');
+  }
+  const args = invocation.args;
+  const shapeOk = (
+    args.length === 3
+    && OBJECT_ID.test(args[0])
+    && args[1] === '-F'
+  ) || (
+    args.length === 5
+    && OBJECT_ID.test(args[0])
+    && args[1] === '-p'
+    && OBJECT_ID.test(args[2])
+    && args[3] === '-F'
+  );
+  const messageFile = args.length === 3 ? args[2] : args[4];
+  if (!shapeOk || typeof messageFile !== 'string' || messageFile === '' || messageFile.startsWith('-')) {
+    return denyDecision(
+      'Git workflow rule: guarded commit-message maintenance accepts only '
+      + 'git commit-tree <tree-oid> [-p <parent-oid>] -F <message-file>. Merge commits, extra options, and arbitrary treeish expressions are not allowed.',
+    );
+  }
+  return allowDecision();
+}
+
+function evaluateUpdateRef(invocation, context) {
+  if (context.terminal) return denyDecision(TERMINAL_WRITE_MESSAGE);
+  const authorization = historyAuthorization(context);
+  if (authorization.kind !== 'allow') return authorization;
+  if (invocation.indirect) {
+    return denyDecision('Git workflow rule: --git-dir/--work-tree overrides are not allowed for guarded commit-message maintenance.');
+  }
+  const args = invocation.args;
+  if (args.length !== 3 || !args[0].startsWith('refs/heads/') || !OBJECT_ID.test(args[1]) || !OBJECT_ID.test(args[2])) {
+    return denyDecision(
+      'Git workflow rule: guarded update-ref accepts only '
+      + 'git update-ref refs/heads/<current-feature-branch> <new-oid> <expected-old-oid> with compare-and-swap.',
+    );
+  }
+  const inspected = inspectCleanFeature(invocation, context, 'guarded update-ref');
+  if (inspected.decision) return inspected.decision;
+  if (args[0] !== `refs/heads/${inspected.repository.branch}`) {
+    return denyDecision(`Git workflow rule: guarded update-ref may move only the current branch refs/heads/${inspected.repository.branch}; received "${args[0]}".`);
+  }
+  return allowDecision();
+}
+
 function initArgumentsProblem(args) {
   let positional = 0;
   for (let index = 0; index < args.length; index += 1) {
@@ -335,9 +452,8 @@ export function evaluateGitInvocation(invocation, context) {
   const { subcommand, args } = invocation;
   if (READ_ONLY_SUBCOMMANDS.has(subcommand)) return allowDecision();
   if (subcommand === 'branch') {
-    return isReadOnlyBranch(args)
-      ? allowDecision()
-      : denyDecision('Git workflow rule: only read-only branch listing is allowed (git branch, -a, -r, -v, -vv, --list, --show-current); branch creation/deletion/renaming through git branch is forbidden.');
+    if (isReadOnlyBranch(args)) return allowDecision();
+    return evaluateBranchRename(invocation, context);
   }
   if (subcommand === 'remote') {
     if (isReadOnlyRemote(args)) return allowDecision();
@@ -360,6 +476,8 @@ export function evaluateGitInvocation(invocation, context) {
   }
   if (subcommand === 'init') return evaluateInit(invocation, context);
   if (subcommand === 'fetch') return evaluateFetch(invocation, context);
+  if (subcommand === 'commit-tree') return evaluateCommitTree(invocation, context);
+  if (subcommand === 'update-ref') return evaluateUpdateRef(invocation, context);
   if (subcommand === 'switch') return evaluateSwitch(invocation, context);
   if (subcommand === 'commit') return evaluateCommit(invocation, context);
   if (subcommand === 'push') return evaluatePush(invocation, context);
@@ -371,7 +489,7 @@ export function evaluateGitInvocation(invocation, context) {
   }
   return denyDecision(
     `Git workflow rule: git ${subcommand || '(unknown)'} is not permitted. `
-    + 'Only the documented read-only commands plus explicitly authorized guarded git init, remote add, fetch, switch, commit, and push are allowed; '
+    + 'Only the documented read-only commands plus explicitly authorized guarded git init, branch rename, commit-tree/update-ref for commit-message maintenance, remote add, fetch, switch, commit, and push are allowed; '
     + 'all other git write subcommands are forbidden.',
   );
 }
