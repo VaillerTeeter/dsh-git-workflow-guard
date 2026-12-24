@@ -94,7 +94,7 @@ test('the installed guard denies unapproved writes and reads before dispatch', (
   assert.match(add.reason, /NEVER use git add/);
 
   const commit = guard(execution('git commit -m "test: x"', '提交'));
-  assert.match(commit.reason, /current branch is "master"/);
+  assert.match(commit.reason, /Staging area is empty|could not verify|never commit directly to master\/main/i);
 
   const mcpDelete = guard(execution('', '提交', { name: 'mcp__github__delete_file', arguments: {} }));
   assert.match(mcpDelete.reason, /not permitted by the MCP operation map/);

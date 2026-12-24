@@ -79,6 +79,35 @@ export function defaultHasStagedChanges(cwd) {
 }
 
 /**
+ * A history rewrite requires a clean tracked working tree and index. Untracked
+ * files are ignored because Git leaves them alone during a rebase. Both checks
+ * use ignored stdio for the same sandbox compatibility as staging detection.
+ */
+export function defaultHasUncommittedChanges(cwd) {
+  const unstaged = spawnSync('git', ['diff', '--quiet'], {
+    cwd,
+    stdio: 'ignore',
+    windowsHide: true,
+    timeout: 5000,
+  });
+  if (unstaged.error) return { known: false, reason: unstaged.error.message };
+  if (unstaged.status !== 0 && unstaged.status !== 1) {
+    return { known: false, reason: `git diff --quiet exited with status ${String(unstaged.status)}` };
+  }
+  const staged = spawnSync('git', ['diff', '--cached', '--quiet'], {
+    cwd,
+    stdio: 'ignore',
+    windowsHide: true,
+    timeout: 5000,
+  });
+  if (staged.error) return { known: false, reason: staged.error.message };
+  if (staged.status !== 0 && staged.status !== 1) {
+    return { known: false, reason: `git diff --cached --quiet exited with status ${String(staged.status)}` };
+  }
+  return { known: true, hasUncommittedChanges: unstaged.status === 1 || staged.status === 1 };
+}
+
+/**
  * Detect whether HEAD resolves to a commit. A fresh `git init` repository has
  * an unborn HEAD (exit 1); this is the only case where the first commit may
  * land on the initial default branch instead of a feature branch.
@@ -108,6 +137,8 @@ export function inspectRepository(cwd, options = {}) {
     hasStagedChanges = defaultHasStagedChanges,
     checkHead = false,
     hasCommits = defaultHasCommits,
+    checkClean = false,
+    hasUncommittedChanges = defaultHasUncommittedChanges,
   } = options;
   const repository = findGitDirectory(cwd);
   if (repository === null) {
@@ -141,6 +172,18 @@ export function inspectRepository(cwd, options = {}) {
       return { ...result, ok: false, reason: head?.reason || 'could not inspect HEAD' };
     }
     result.hasCommits = head.hasCommits === true;
+  }
+  if (checkClean) {
+    let clean;
+    try {
+      clean = hasUncommittedChanges(cwd);
+    } catch (error) {
+      return { ...result, ok: false, reason: `could not inspect working tree cleanliness: ${error.message}` };
+    }
+    if (!clean?.known) {
+      return { ...result, ok: false, reason: clean?.reason || 'could not inspect working tree cleanliness' };
+    }
+    result.hasUncommittedChanges = clean.hasUncommittedChanges === true;
   }
   return result;
 }

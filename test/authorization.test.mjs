@@ -52,6 +52,45 @@ test('lifecycle triggers recognize init, remote add, fetch, and baseline switche
   assert.equal(meta.ambiguous.has('init'), true);
 });
 
+test('branch rename wording is recognized as branch authorization only', () => {
+  for (const phrase of [
+    '重命名分支',
+    '把 master 改名为 feat/demo',
+    '把当前的所有提交都切到一个待提交分支',
+    'rename branch master to feat/demo',
+  ]) {
+    const result = analyzeAuthorization(phrase);
+    assert.equal(result.allowed.has('branch'), true, phrase);
+    assert.equal(result.allowed.has('prEdit'), false, phrase);
+  }
+  const negated = analyzeAuthorization('不要重命名分支');
+  assert.equal(negated.allowed.has('branch'), false);
+  assert.equal(negated.negated.has('branch'), true);
+  const meta = analyzeAuthorization('怎么重命名分支？');
+  assert.equal(meta.allowed.has('branch'), false);
+  assert.equal(meta.ambiguous.has('branch'), true);
+});
+
+test('commit-message maintenance wording is recognized as history authorization', () => {
+  for (const phrase of [
+    '改一下commit',
+    '重写历史',
+    '修复旧提交',
+    'rewrite history to fix old commits',
+    'reword commits',
+  ]) {
+    const result = analyzeAuthorization(phrase);
+    assert.equal(result.allowed.has('history'), true, phrase);
+    assert.equal(result.allowed.has('branch'), false, phrase);
+  }
+  const negated = analyzeAuthorization('不要重写历史');
+  assert.equal(negated.allowed.has('history'), false);
+  assert.equal(negated.negated.has('history'), true);
+  const meta = analyzeAuthorization('重写历史有什么风险？');
+  assert.equal(meta.allowed.has('history'), false);
+  assert.equal(meta.ambiguous.has('history'), true);
+});
+
 test('PR wording containing 提交 is not treated as a local commit trigger', () => {
   const pr = analyzeAuthorization('提交这个 PR');
   assert.deepEqual(list(pr.allowed), ['pr']);

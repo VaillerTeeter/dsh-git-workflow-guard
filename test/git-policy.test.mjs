@@ -150,6 +150,98 @@ test('branch switching only permits explicit local feature branches', () => {
   }
 });
 
+test('guarded branch rename only allows the current local branch to become a feature branch', () => {
+  assert.equal(call('git branch -m feat/renamed', ['branch']).kind, 'allow');
+  assert.equal(call('git branch --move fix/renamed', ['branch']).kind, 'allow');
+  assert.equal(call('git branch --move=chore/renamed', ['branch']).kind, 'allow');
+  assert.equal(call('git branch -m feat/renamed').kind, 'deny');
+  assert.equal(call('git branch -m feat/renamed', ['commit']).kind, 'deny');
+  assert.equal(call('git branch -m feat/renamed', [], { auth: ambiguous('branch') }).kind, 'ask');
+
+  for (const command of [
+    'git branch -M feat/renamed',
+    'git branch -m master', 'git branch -m main', 'git branch -m feature/demo',
+    'git branch -m master feat/renamed', 'git branch --move old feat/renamed',
+    'git branch -m -d', 'git branch -mfeat/renamed',
+    'git branch -d old', 'git branch -D master', 'git branch --delete feat/demo',
+    'git branch -f feat/demo HEAD', 'git branch -m feat/demo --force',
+    'git --git-dir=C:/other/.git branch -m feat/renamed',
+  ]) {
+    assert.equal(call(command, ['branch']).kind, 'deny', command);
+  }
+  const terminal = evaluateToolCall({
+    name: 'terminal_send', arguments: { text: 'git branch -m feat/renamed' }, agent: null,
+  }, { authorization: auth('branch') });
+  assert.equal(terminal.kind, 'deny');
+  assert.match(terminal.reason, /terminal_send/);
+});
+
+test('commit-message maintenance allows only narrow commit-tree plumbing', () => {
+  const tree = 'a'.repeat(40);
+  const parent = 'b'.repeat(40);
+  const message = 'D:/work/messages/initial.txt';
+  assert.equal(call(`git commit-tree ${tree} -F ${message}`, ['history']).kind, 'allow');
+  assert.equal(call(`git commit-tree ${tree} -p ${parent} -F ${message}`, ['history']).kind, 'allow');
+  assert.equal(call(`git commit-tree ${tree} -F ${message}`, []).kind, 'deny');
+  assert.equal(call(`git commit-tree ${tree} -F ${message}`, ['commit']).kind, 'deny');
+  assert.equal(call(`git commit-tree ${tree} -F ${message}`, [], { auth: ambiguous('history') }).kind, 'ask');
+
+  for (const command of [
+    `git commit-tree ${tree}`,
+    `git commit-tree ${tree} -m message`,
+    `git commit-tree ${tree} -p ${parent} -p ${parent} -F ${message}`,
+    `git commit-tree HEAD^{tree} -F ${message}`,
+    `git commit-tree ${tree} -F ${message} --no-gpg-sign`,
+    `git commit-tree ${tree} -p ${parent} -F ${message} extra`,
+    `git --git-dir=C:/other/.git commit-tree ${tree} -F ${message}`,
+    'git rebase -i --root',
+    'git reset --hard HEAD~1',
+    'git filter-branch --msg-filter cat -- --all',
+  ]) {
+    assert.equal(call(command, ['history']).kind, 'deny', command);
+  }
+  const terminal = evaluateToolCall({
+    name: 'terminal_send', arguments: { text: `git commit-tree ${tree} -F ${message}` }, agent: null,
+  }, { authorization: auth('history') });
+  assert.equal(terminal.kind, 'deny');
+  assert.match(terminal.reason, /terminal_send/);
+});
+
+test('update-ref in history maintenance may move only the current clean feature branch with CAS', () => {
+  const clean = () => ({ ok: true, branch: 'feat/demo', hasUncommittedChanges: false });
+  const dirty = () => ({ ok: true, branch: 'feat/demo', hasUncommittedChanges: true });
+  const unknown = () => ({ ok: true, branch: 'feat/demo' });
+  const mainBranch = () => ({ ok: true, branch: 'master', hasUncommittedChanges: false });
+  const oldOid = '1'.repeat(40);
+  const newOid = '2'.repeat(40);
+  const ref = 'refs/heads/feat/demo';
+  const command = `git update-ref ${ref} ${newOid} ${oldOid}`;
+  assert.equal(call(command, ['history'], { inspectRepository: clean }).kind, 'allow');
+  assert.equal(call(command, [], { inspectRepository: clean }).kind, 'deny');
+  assert.equal(call(command, ['commit'], { inspectRepository: clean }).kind, 'deny');
+  assert.equal(call(command, [], { auth: ambiguous('history'), inspectRepository: clean }).kind, 'ask');
+
+  for (const invalid of [
+    `git update-ref ${ref} ${newOid}`,
+    `git update-ref refs/heads/master ${newOid} ${oldOid}`,
+    `git update-ref refs/tags/v1 ${newOid} ${oldOid}`,
+    `git update-ref ${ref} not-an-oid ${oldOid}`,
+    `git update-ref -m reason ${ref} ${newOid} ${oldOid}`,
+    `git update-ref ${ref} ${newOid} ${oldOid} extra`,
+    `git --git-dir=C:/other/.git update-ref ${ref} ${newOid} ${oldOid}`,
+  ]) {
+    assert.equal(call(invalid, ['history'], { inspectRepository: clean }).kind, 'deny', invalid);
+  }
+  assert.equal(call(command, ['history'], { inspectRepository: dirty }).kind, 'deny');
+  assert.equal(call(command, ['history'], { inspectRepository: unknown }).kind, 'deny');
+  assert.equal(call(command, ['history'], { inspectRepository: mainBranch }).kind, 'deny');
+  const terminal = evaluateToolCall({
+    name: 'terminal_send', arguments: { text: command }, agent: null,
+  }, { authorization: auth('history') });
+  assert.equal(terminal.kind, 'deny');
+  assert.match(terminal.reason, /terminal_send/);
+});
+
 test('lifecycle exceptions require their own explicit triggers and stay narrowly scoped', () => {
   assert.equal(call('git init', ['init']).kind, 'allow');
   assert.equal(call('git init -q', ['init']).kind, 'allow');

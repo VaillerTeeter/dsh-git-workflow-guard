@@ -8,17 +8,21 @@
  */
 
 const CATEGORY_NAMES = Object.freeze([
-  'commit', 'push', 'branch', 'pr', 'prEdit', 'prClose', 'merge', 'review', 'comment',
+  'commit', 'history', 'push', 'branch', 'pr', 'prEdit', 'prClose', 'merge', 'review', 'comment',
   'issue', 'remoteFile', 'init', 'remote', 'sync',
 ]);
 
-const BRANCH_VERB = /(?:创建|新建|开|建|切到|切换到|切换|切(?:个)?|checkout|\b(?:create|new|make|open|switch|checkout)\b)/iu;
+const BRANCH_VERB = /(?:创建|新建|开|建|切到|切换到|切换|切(?:个)?|改名|重命名|checkout|\b(?:create|new|make|open|switch|checkout|rename|move)\b)/iu;
 
 const TRIGGER_SPECS = {
   commit: [
     // "提交 PR" belongs to the PR trigger, not to a local git commit.
     { regex: /提交(?!\s*(?:这|那|一)?(?:个|份)?\s*(?:PR\b|pull\s*request\b))/giu },
     { regex: /\bcommit\b(?!\s+(?:a\s+|the\s+)?(?:PR|pull\s+request)\b)/giu },
+  ],
+  history: [
+    { regex: /(?:改写|重写|修正|修复|修改|整理|格式化|折行|重新排版|重排|改一下|改)\s*(?:一下)?\s*(?:历史提交|提交历史|历史记录|历史|旧的?提交|commit\b)/giu },
+    { regex: /\b(?:rewrite|reword|reformat|repair|fix|amend|edit)\b[^.!?\n]{0,30}\b(?:history|commits?)\b/giu },
   ],
   push: [
     { regex: /推送/gu },
@@ -35,6 +39,9 @@ const TRIGGER_SPECS = {
     },
     // Short switch phrasing such as "切回 main" or "switch to main".
     { regex: /(?:切回|切到|切换到|switch\s+(?:back\s+)?to|switch)\s+(?:the\s+)?(?:main|master|主分支|默认分支|feat\/[A-Za-z0-9._/-]+|fix\/[A-Za-z0-9._/-]+|chore\/[A-Za-z0-9._/-]+)/giu },
+    // Short rename phrasing that omits the word "branch", e.g. "把 master 改名为 feat/demo".
+    { regex: /(?:改名(?:为|成)?|重命名为|重命名成)\s*(?:feat\/[A-Za-z0-9._/-]+|fix\/[A-Za-z0-9._/-]+|chore\/[A-Za-z0-9._/-]+)/giu },
+    { regex: /\brename\s+(?:[A-Za-z0-9._/-]+)\s+to\s+(?:feat\/[A-Za-z0-9._/-]+|fix\/[A-Za-z0-9._/-]+|chore\/[A-Za-z0-9._/-]+)/giu },
   ],
   pr: [
     { regex: /(?:创建|开|发起|提|提交)\s*(?:(?:这|那|一)?(?:个|份)?\s*)?(?:PR\b|pull\s*request\b)/giu },
