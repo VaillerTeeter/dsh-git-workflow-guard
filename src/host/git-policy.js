@@ -1,0 +1,303 @@
+import { allowDecision, decideAuthorization, denyDecision } from './decisions.js';
+import { inspectRepository as defaultInspectRepository, isFeatureBranch, isProtectedBranch } from './git-state.js';
+
+const READ_ONLY_SUBCOMMANDS = new Set(['status', 'diff', 'log', 'show', 'rev-parse']);
+const BRANCH_READ_FLAGS = new Set(['-a', '--all', '-r', '--remotes', '-v', '-vv', '--list', '--show-current', '--no-color']);
+const COMMIT_VALUE_LONG_OPTIONS = new Set([
+  '--message', '--file', '--reuse-message', '--reedit-message', '--author', '--date',
+  '--template', '--cleanup', '--trailer', '--fixup', '--squash', '--pathspec-from-file',
+]);
+const COMMIT_VALUE_SHORT = new Set(['m', 'F', 'C', 'c', 't']);
+const PUSH_VALUE_LONG_OPTIONS = new Set(['--repo', '--receive-pack', '--exec', '--push-option', '--recurse-submodules']);
+const TERMINAL_WRITE_MESSAGE = 'Git workflow rule: Git/GitHub writes through terminal_send are not audited and are blocked. Use the one-shot pwsh tool for an explicitly authorized write.';
+
+function isReadOnlyBranch(args) {
+  return args.every((arg) => BRANCH_READ_FLAGS.has(arg));
+}
+
+function isReadOnlyRemote(args) {
+  return args.length === 0 || args.every((arg) => arg === '-v' || arg === '--verbose');
+}
+
+function shortClusterProblem(token, valueOptions, banned, reasonFor) {
+  for (let index = 1; index < token.length; index += 1) {
+    const flag = token[index];
+    if (banned.has(flag)) return { reason: reasonFor(flag), takesNext: false };
+    if (valueOptions.has(flag)) {
+      // The rest of this token is the attached value; only an exact final
+      // option letter takes the following argv token as its value.
+      return { reason: null, takesNext: index === token.length - 1 };
+    }
+  }
+  return { reason: null, takesNext: false };
+}
+
+/**
+ * Reject forms of git commit that bypass the user's index (all/include/only
+ * or pathspec arguments). A message supplied through -m/-F is still fine.
+ */
+export function commitArgumentsProblem(args) {
+  let skipNext = false;
+  for (let index = 0; index < args.length; index += 1) {
+    const token = args[index];
+    if (skipNext) {
+      skipNext = false;
+      continue;
+    }
+    if (token === '--') {
+      if (index + 1 < args.length) {
+        return 'git commit pathspec arguments bypass the staging area and are not allowed; the user must stage files with git add.';
+      }
+      continue;
+    }
+    if (token.startsWith('--')) {
+      const equals = token.indexOf('=');
+      const name = equals >= 0 ? token.slice(0, equals) : token;
+      if (name === '--all' || name === '--include' || name === '--only') {
+        return `git commit ${name} bypasses the user's staged index and is not allowed.`;
+      }
+      if (name === '--pathspec-from-file' || name === '--pathspec-file-nul') {
+        return 'git commit pathspec-from-file arguments bypass the staging area and are not allowed.';
+      }
+      if (COMMIT_VALUE_LONG_OPTIONS.has(name) && equals < 0) skipNext = true;
+      continue;
+    }
+    if (token.startsWith('-') && token.length > 1) {
+      const parsed = shortClusterProblem(
+        token,
+        COMMIT_VALUE_SHORT,
+        new Set(['a', 'i', 'o']),
+        (flag) => `git commit -${flag} bypasses the user's staged index and is not allowed.`,
+      );
+      if (parsed.reason !== null) return parsed.reason;
+      if (parsed.takesNext) skipNext = true;
+      continue;
+    }
+    return `git commit pathspec argument "${token}" bypasses the staging area and is not allowed; the user must stage files with git add.`;
+  }
+  return null;
+}
+
+function isProtectedPushTarget(token) {
+  if (typeof token !== 'string' || token.startsWith('-')) return false;
+  let target = token.replace(/^\+/u, '');
+  const colon = target.lastIndexOf(':');
+  if (colon >= 0) target = target.slice(colon + 1);
+  return isProtectedBranch(target);
+}
+
+/**
+ * Inspect push arguments for force/destructive flags and protected refs.
+ * @returns {string | null} a denial reason, or null when no forbidden form is present.
+ */
+export function pushArgumentsProblem(args) {
+  let skipNext = false;
+  for (let index = 0; index < args.length; index += 1) {
+    const token = args[index];
+    if (skipNext) {
+      skipNext = false;
+      continue;
+    }
+    if (token === '--') {
+      for (const rest of args.slice(index + 1)) {
+        if (isProtectedPushTarget(rest)) return 'Git workflow rule: never push to master or main.';
+      }
+      break;
+    }
+    if (token.startsWith('--')) {
+      const equals = token.indexOf('=');
+      const name = equals >= 0 ? token.slice(0, equals) : token;
+      if (name === '--force' || name === '--force-with-lease' || name === '--force-if-includes') {
+        return 'Git workflow rule: never force push.';
+      }
+      if (name === '--all' || name === '--branches' || name === '--mirror' || name === '--tags' || name === '--prune' || name === '--delete') {
+        return `Git workflow rule: git push ${name} is not allowed; only a single feature branch may be pushed.`;
+      }
+      if (PUSH_VALUE_LONG_OPTIONS.has(name) && equals < 0) skipNext = true;
+      continue;
+    }
+    if (token.startsWith('-') && token.length > 1) {
+      for (let flagIndex = 1; flagIndex < token.length; flagIndex += 1) {
+        const flag = token[flagIndex];
+        if (flag === 'f') return 'Git workflow rule: never force push.';
+        if (flag === 'd') return 'Git workflow rule: git push --delete is not allowed.';
+        if (flag === 'o') {
+          if (flagIndex === token.length - 1) skipNext = true;
+          break;
+        }
+      }
+      continue;
+    }
+    if (token.startsWith('+')) return 'Git workflow rule: never force push (a leading + refspec forces an update).';
+    if (isProtectedPushTarget(token)) return 'Git workflow rule: never push to master or main.';
+  }
+  return null;
+}
+
+function parseSwitchArgs(args) {
+  let create = false;
+  let target = null;
+  let extra = null;
+  for (let index = 0; index < args.length; index += 1) {
+    const token = args[index];
+    if (token === '-c' || token === '--create') {
+      if (create || target !== null) return { error: 'duplicate branch creation arguments' };
+      if (index + 1 >= args.length) return { error: 'git switch -c is missing the new branch name' };
+      create = true;
+      target = args[index + 1];
+      index += 1;
+      continue;
+    }
+    if (token.startsWith('--create=')) {
+      if (create || target !== null) return { error: 'duplicate branch creation arguments' };
+      create = true;
+      target = token.slice('--create='.length);
+      if (target === '') return { error: 'git switch --create is missing the new branch name' };
+      continue;
+    }
+    if (token === '--no-guess' || token === '--no-track') continue;
+    if (token.startsWith('-')) {
+      return { error: `git switch option "${token}" is not allowed by the guarded local branch flow` };
+    }
+    if (target === null) {
+      target = token;
+      continue;
+    }
+    if (create && extra === null) {
+      extra = token;
+      continue;
+    }
+    return { error: 'unexpected extra positional argument to git switch' };
+  }
+  if (target === null || target === '') return { error: 'git switch is missing a branch name' };
+  return { create, target, extra };
+}
+
+function evaluateSwitch(invocation, context) {
+  if (context.terminal) return denyDecision(TERMINAL_WRITE_MESSAGE);
+  const authorization = decideAuthorization(context.auth, ['branch', 'commit'], 'local feature-branch switch', '本地功能分支切换');
+  if (authorization.kind !== 'allow') return authorization;
+  if (invocation.indirect) {
+    return denyDecision('Git workflow rule: --git-dir/--work-tree overrides are not allowed for guarded branch switches.');
+  }
+  const parsed = parseSwitchArgs(invocation.args);
+  if (parsed.error) return denyDecision(`Git workflow rule: ${parsed.error}.`);
+  if (!isFeatureBranch(parsed.target)) {
+    return denyDecision(
+      `Git workflow rule: guarded git switch may only create or check out feature branches named `
+      + `feat/<description>, fix/<description>, or chore/<description>; "${parsed.target}" does not match. `
+      + 'Never switch to or commit on master/main through this exception.',
+    );
+  }
+  return allowDecision();
+}
+
+function evaluateCommit(invocation, context) {
+  if (context.terminal) return denyDecision(TERMINAL_WRITE_MESSAGE);
+  const authorization = decideAuthorization(context.auth, ['commit'], 'git commit', 'git commit 提交');
+  if (authorization.kind !== 'allow') return authorization;
+  if (invocation.indirect) {
+    return denyDecision('Git workflow rule: --git-dir/--work-tree overrides are not allowed for guarded commits because the branch and staging area cannot be verified safely.');
+  }
+  const problem = commitArgumentsProblem(invocation.args);
+  if (problem !== null) return denyDecision(`Git workflow rule: ${problem}`);
+
+  const inspect = context.inspectRepository || defaultInspectRepository;
+  let repository;
+  try {
+    repository = inspect(invocation.cwd, { checkStaged: true });
+  } catch (error) {
+    return denyDecision(`Git workflow rule: could not verify the repository before git commit: ${error.message}. Refusing the commit.`);
+  }
+  if (!repository.ok) {
+    return denyDecision(`Git workflow rule: could not verify the current branch and staging area before git commit (${repository.reason}). Refusing the commit.`);
+  }
+  if (!isFeatureBranch(repository.branch)) {
+    return denyDecision(
+      `Git workflow rule: commits must be on a feature branch named feat/<description>, fix/<description>, or chore/<description>; `
+      + `the current branch is "${repository.branch}". Create/switch to a feature branch first (with explicit authorization). `
+      + 'Never commit directly to master/main.',
+    );
+  }
+  if (!repository.hasStagedChanges) {
+    return denyDecision('Git workflow rule: Staging area is empty. Please stage files with git add first.');
+  }
+  return allowDecision();
+}
+
+function evaluatePush(invocation, context) {
+  if (context.terminal) return denyDecision(TERMINAL_WRITE_MESSAGE);
+  const authorization = decideAuthorization(context.auth, ['push'], 'git push', 'git push 推送');
+  if (authorization.kind !== 'allow') return authorization;
+  if (invocation.indirect) {
+    return denyDecision('Git workflow rule: --git-dir/--work-tree overrides are not allowed for guarded pushes because the branch cannot be verified safely.');
+  }
+  const problem = pushArgumentsProblem(invocation.args);
+  if (problem !== null) return denyDecision(problem);
+
+  const inspect = context.inspectRepository || defaultInspectRepository;
+  let repository;
+  try {
+    repository = inspect(invocation.cwd, { checkStaged: false });
+  } catch (error) {
+    return denyDecision(`Git workflow rule: could not verify the current branch before git push: ${error.message}. Refusing the push.`);
+  }
+  if (!repository.ok) {
+    return denyDecision(`Git workflow rule: could not verify the current branch before git push (${repository.reason}). Refusing the push.`);
+  }
+  if (!isFeatureBranch(repository.branch)) {
+    return denyDecision(
+      `Git workflow rule: only a feature branch named feat/<description>, fix/<description>, or chore/<description> may be pushed; `
+      + `the current branch is "${repository.branch}". Never push master/main.`,
+    );
+  }
+  return allowDecision();
+}
+
+/**
+ * Evaluate one parsed `git ...` command. Unknown or write-like subcommands
+ * fail closed; only the documented reads and guarded writes are accepted.
+ */
+export function evaluateGitInvocation(invocation, context) {
+  if (invocation.infoOnly) return allowDecision();
+  if (invocation.invalid) {
+    return denyDecision(`Git workflow rule: ${invocation.invalid}. Git commands must stay within the documented read-only allowlist and guarded writes.`);
+  }
+  const { subcommand, args } = invocation;
+  if (READ_ONLY_SUBCOMMANDS.has(subcommand)) return allowDecision();
+  if (subcommand === 'branch') {
+    return isReadOnlyBranch(args)
+      ? allowDecision()
+      : denyDecision('Git workflow rule: only read-only branch listing is allowed (git branch, -a, -r, -v, -vv, --list, --show-current); branch creation/deletion/renaming through git branch is forbidden.');
+  }
+  if (subcommand === 'remote') {
+    return isReadOnlyRemote(args)
+      ? allowDecision()
+      : denyDecision('Git workflow rule: only git remote / git remote -v listing is allowed; changing remotes is forbidden.');
+  }
+  if (subcommand === 'stash') {
+    return args[0]?.toLowerCase() === 'list'
+      ? allowDecision()
+      : denyDecision('Git workflow rule: only git stash list is allowed; creating, applying, dropping, or clearing stashes is forbidden.');
+  }
+  if (subcommand === 'add') {
+    return denyDecision(
+      'Git workflow rule: NEVER use git add — the user stages files manually. '
+      + 'Do not stage files on the user\'s behalf; ask the user to stage them with git add.',
+    );
+  }
+  if (subcommand === 'switch') return evaluateSwitch(invocation, context);
+  if (subcommand === 'commit') return evaluateCommit(invocation, context);
+  if (subcommand === 'push') return evaluatePush(invocation, context);
+  if (subcommand === 'checkout') {
+    return denyDecision(
+      'Git workflow rule: git checkout is forbidden. For the guarded local branch exception use '
+      + 'git switch -c feat|fix|chore/<description> or git switch <existing-feature-branch>, with explicit authorization.',
+    );
+  }
+  return denyDecision(
+    `Git workflow rule: git ${subcommand || '(unknown)'} is not permitted. `
+    + 'Only status, diff, log, show, rev-parse, branch/remote/stash listing, plus explicitly authorized guarded git switch/commit/push are allowed; '
+    + 'all other git write subcommands are forbidden.',
+  );
+}
