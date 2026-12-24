@@ -1,4 +1,5 @@
-import { decideAuthorization, denyDecision } from './decisions.js';
+import { confirmDecision, decideAuthorization, denyDecision } from './decisions.js';
+import { isProtectedBranch } from './git-state.js';
 
 export const GITHUB_MCP_PREFIX = 'mcp__github__';
 
@@ -11,8 +12,9 @@ const READ_ONLY_TOOLS = new Set([
 ]);
 
 /**
- * Writes allowed by the original workflow's MCP operation map. Each requires
- * its own explicit trigger; all other GitHub write tools stay blocked.
+ * Writes allowed by the GitHub MCP operation map. Each requires its own
+ * explicit trigger and then a fresh interactive confirmation; every other
+ * GitHub write tool stays blocked.
  */
 const WRITE_TOOLS = new Map([
   ['create_branch', {
@@ -40,18 +42,99 @@ const WRITE_TOOLS = new Map([
     labelEn: 'direct GitHub MCP create_or_update_file remote file write',
     labelZh: 'GitHub MCP create_or_update_file 远程文件写入',
   }],
+  ['update_pull_request', {
+    categories: ['prEdit'],
+    labelEn: 'GitHub MCP update_pull_request',
+    labelZh: 'GitHub MCP 更新 PR',
+  }],
+  ['pull_request_review_write', {
+    categories: ['review'],
+    labelEn: 'GitHub MCP pull_request_review_write',
+    labelZh: 'GitHub MCP PR 评审',
+  }],
+  ['add_comment_to_pending_review', {
+    categories: ['review', 'comment'],
+    labelEn: 'GitHub MCP add_comment_to_pending_review',
+    labelZh: 'GitHub MCP 添加待提交评审的行内评论',
+  }],
+  ['add_reply_to_pull_request_comment', {
+    categories: ['comment', 'review'],
+    labelEn: 'GitHub MCP add_reply_to_pull_request_comment',
+    labelZh: 'GitHub MCP 回复 PR 评论',
+  }],
+  ['add_issue_comment', {
+    categories: ['comment'],
+    labelEn: 'GitHub MCP add_issue_comment',
+    labelZh: 'GitHub MCP 发表评论',
+  }],
+  ['update_issue_comment', {
+    categories: ['comment'],
+    labelEn: 'GitHub MCP update_issue_comment',
+    labelZh: 'GitHub MCP 修改评论',
+  }],
+  ['issue_write', {
+    categories: ['issue'],
+    labelEn: 'GitHub MCP issue_write',
+    labelZh: 'GitHub MCP 写入 Issue',
+  }],
+  ['sub_issue_write', {
+    categories: ['issue'],
+    labelEn: 'GitHub MCP sub_issue_write',
+    labelZh: 'GitHub MCP 写入子 Issue',
+  }],
+  ['update_issue_status', {
+    categories: ['issue'],
+    labelEn: 'GitHub MCP update_issue_status',
+    labelZh: 'GitHub MCP 更新 Issue 状态',
+  }],
 ]);
 
 function isReadOnlyTool(rawName) {
   return READ_ONLY_TOOLS.has(rawName) || /^(?:get|list|search)_/u.test(rawName);
 }
 
+function normalizedBranch(value) {
+  return value.trim().replace(/^refs\/heads\//iu, '');
+}
+
+/** Validate the structured create_pull_request arguments required by policy. */
+export function createPullRequestProblem(args) {
+  if (args === null || typeof args !== 'object' || Array.isArray(args)) {
+    return 'create_pull_request arguments must be an object.';
+  }
+  const { title, body, head, base, owner } = args;
+  if (typeof title !== 'string' || title.trim() === '') {
+    return 'create_pull_request requires a non-empty title.';
+  }
+  if (typeof body !== 'string' || body.trim() === '') {
+    return 'create_pull_request requires a non-empty body.';
+  }
+  if (typeof head !== 'string' || head.trim() === '' || typeof base !== 'string' || base.trim() === '') {
+    return 'create_pull_request requires non-empty head and base branch names.';
+  }
+  const headValue = head.trim();
+  const colon = headValue.indexOf(':');
+  const headOwner = colon >= 0 ? headValue.slice(0, colon) : (typeof owner === 'string' ? owner : '');
+  const headBranch = normalizedBranch(colon >= 0 ? headValue.slice(colon + 1) : headValue);
+  const baseBranch = normalizedBranch(base);
+  if (isProtectedBranch(headBranch)) {
+    return `create_pull_request head must not be master/main (received "${headBranch}").`;
+  }
+  const sameOwner = colon < 0
+    || (typeof owner === 'string' && owner.toLowerCase() === headOwner.toLowerCase());
+  if (sameOwner && headBranch === baseBranch) {
+    return `create_pull_request base and head must differ (both are "${headBranch}").`;
+  }
+  return null;
+}
+
 /**
- * Evaluate one `mcp__github__<rawName>` call. Read-only tools pass; the five
- * workflow writes require matching authorization; every other write tool
- * fails closed because it is outside the MCP operation map.
+ * Evaluate one `mcp__github__<rawName>` call. Read-only tools pass. Every
+ * mapped write needs the matching explicit trigger and then returns an `ask`
+ * decision so DSH asks the user once more before any remote write. Tools
+ * outside the map fail closed.
  */
-export function evaluateGitHubMcpCall(toolName, auth) {
+export function evaluateGitHubMcpCall(toolName, auth, args = {}) {
   if (typeof toolName !== 'string' || !toolName.startsWith(GITHUB_MCP_PREFIX)) {
     return denyDecision('Git workflow rule: unknown MCP server is not governed by the GitHub workflow guard.');
   }
@@ -61,10 +144,31 @@ export function evaluateGitHubMcpCall(toolName, auth) {
   if (write === undefined) {
     return denyDecision(
       `Git workflow rule: GitHub MCP tool "${rawName}" is not permitted by the MCP operation map. `
-      + 'Only read-only GitHub tools, create_branch, create_pull_request, merge_pull_request, '
-      + 'push_files, and create_or_update_file are allowed (the last two only for an explicitly requested direct remote write). '
+      + 'Use only read-only GitHub tools or the write tools explicitly listed by the installed git-workflow-guard policy. '
       + 'MCP must never replace the local git commit workflow.',
     );
   }
-  return decideAuthorization(auth, write.categories, write.labelEn, write.labelZh);
+  const requestArgs = args !== null && typeof args === 'object' && !Array.isArray(args) ? args : {};
+
+  // Closing an existing PR through update_pull_request needs its own explicit
+  // close authorization, not merely an "update PR" instruction.
+  if (rawName === 'update_pull_request' && requestArgs.state === 'closed') {
+    const closeDecision = decideAuthorization(
+      auth,
+      ['prClose'],
+      'GitHub MCP close PR (update_pull_request state=closed)',
+      'GitHub MCP 关闭 PR（update_pull_request state=closed）',
+    );
+    return closeDecision.kind === 'allow'
+      ? confirmDecision('GitHub MCP close PR (update_pull_request state=closed)', 'GitHub MCP 关闭 PR（update_pull_request state=closed）')
+      : closeDecision;
+  }
+
+  const decision = decideAuthorization(auth, write.categories, write.labelEn, write.labelZh);
+  if (decision.kind !== 'allow') return decision;
+  if (rawName === 'create_pull_request') {
+    const problem = createPullRequestProblem(requestArgs);
+    if (problem !== null) return denyDecision(`Git workflow rule: ${problem}`);
+  }
+  return confirmDecision(write.labelEn, write.labelZh);
 }

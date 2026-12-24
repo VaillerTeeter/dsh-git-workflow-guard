@@ -71,6 +71,8 @@ test('apply registers the global prompt, pre-execute approval gate, and monotoni
   assert.equal(section.interpolate, false);
   assert.match(section.text, /NEVER run git add/);
   assert.match(section.text, /mcp__github__merge_pull_request/);
+  assert.match(section.text, /mcp__github__update_pull_request/);
+  assert.match(section.text, /fresh interactive approval prompt/);
   assert.match(section.text, /at most 100 characters/);
   assert.match(section.text, /改完了 \/ 做好了 \/ 完成了 \/ 写好了/);
   assert.equal(harness.guards.length, 1);
@@ -124,6 +126,14 @@ test('pre-execute returns deny for blocked calls, ask for ambiguous triggers, an
   assert.equal(mcpAsk.kind, 'ask');
   assert.match(mcpAsk.displayReason.zh, /创建 PR/);
 
-  const mcpAllowed = await pre(execution('', '创建 PR', { name: 'mcp__github__create_pull_request', arguments: {} }), next);
-  assert.deepEqual(mcpAllowed, { kind: 'allow' });
+  const validPr = {
+    owner: 'o', repo: 'r', title: 'Add feature', body: 'Summary', head: 'feat/demo', base: 'master',
+  };
+  const mcpAllowed = await pre(execution('', '创建 PR', { name: 'mcp__github__create_pull_request', arguments: validPr }), next);
+  assert.equal(mcpAllowed.kind, 'ask');
+  assert.match(mcpAllowed.reason, /fresh interactive confirmation/);
+  assert.match(mcpAllowed.displayReason.zh, /创建 PR/);
+  const mcpBlocked = await pre(execution('', '创建 PR', { name: 'mcp__github__create_pull_request', arguments: { ...validPr, head: 'master' } }), next);
+  assert.equal(mcpBlocked.kind, 'deny');
+  assert.match(mcpBlocked.reason, /head must not be master\/main/);
 });

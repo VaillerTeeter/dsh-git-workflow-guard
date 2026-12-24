@@ -129,19 +129,88 @@ test('branch switching only permits explicit local feature branches', () => {
   assert.equal(call('git switch -c fix/a-b_c', ['commit']).kind, 'allow');
   assert.equal(call('git switch --create=chore/ci', ['branch']).kind, 'allow');
   assert.equal(call('git switch feat/existing', ['branch']).kind, 'allow');
+  assert.equal(call('git switch main', ['branch']).kind, 'allow');
+  assert.equal(call('git switch master', ['commit']).kind, 'allow');
+  assert.equal(call('git switch --no-guess main', ['branch']).kind, 'allow');
   assert.equal(call('git switch -c feat/demo').kind, 'deny');
+  assert.equal(call('git switch main', ['push']).kind, 'deny');
 
   const ask = call('git switch -c feat/demo', [], { auth: ambiguous('branch') });
   assert.equal(ask.kind, 'ask');
 
   for (const command of [
-    'git switch master', 'git switch main', 'git switch feature/demo',
-    'git switch -c master', 'git switch -c feature/demo', 'git switch -C feat/demo',
+    'git switch feature/demo', 'git switch release',
+    'git switch -c master', 'git switch -c main', 'git switch -c feature/demo',
+    'git switch -C feat/demo',
     'git switch --detach HEAD', 'git switch --orphan feat/demo', 'git switch -c feat/demo --force',
     'git checkout -b feat/demo',
   ]) {
     const allowed = command.startsWith('git checkout') ? ['branch', 'commit'] : ['branch', 'commit'];
     assert.equal(call(command, allowed).kind, 'deny', command);
+  }
+});
+
+test('lifecycle exceptions require their own explicit triggers and stay narrowly scoped', () => {
+  assert.equal(call('git init', ['init']).kind, 'allow');
+  assert.equal(call('git init -q', ['init']).kind, 'allow');
+  assert.equal(call('git init -b main', ['init']).kind, 'allow');
+  assert.equal(call('git init --initial-branch=main', ['init']).kind, 'allow');
+  assert.equal(call('git init --bare', ['init']).kind, 'allow');
+  assert.equal(call('git init new-project', ['init']).kind, 'allow');
+  assert.equal(call('git init', []).kind, 'deny');
+  assert.equal(call('git init', ['commit', 'branch']).kind, 'deny');
+  assert.equal(call('git init --separate-git-dir=C:/other', ['init']).kind, 'deny');
+  assert.equal(call('git init --template nasty', ['init']).kind, 'deny');
+  assert.equal(call('git --git-dir=C:/other/.git init', ['init']).kind, 'deny');
+  assert.equal(call('git init', [], { auth: ambiguous('init') }).kind, 'ask');
+
+  const url = 'https://github.com/VaillerTeeter/example.git';
+  assert.equal(call(`git remote add origin ${url}`, ['remote']).kind, 'allow');
+  assert.equal(call(`git remote add upstream ${url}`, ['remote']).kind, 'allow');
+  assert.equal(call(`git remote add origin ${url}`, []).kind, 'deny');
+  assert.equal(call(`git remote add origin ${url}`, ['commit', 'push']).kind, 'deny');
+  assert.equal(call(`git remote add -f origin ${url}`, ['remote']).kind, 'deny');
+  assert.equal(call(`git remote set-url origin ${url}`, ['remote']).kind, 'deny');
+  assert.equal(call(`git remote remove origin`, ['remote']).kind, 'deny');
+  assert.equal(call(`git remote add origin ${url}`, [], { auth: ambiguous('remote') }).kind, 'ask');
+
+  assert.equal(call('git fetch', ['sync']).kind, 'allow');
+  assert.equal(call('git fetch origin', ['sync']).kind, 'allow');
+  assert.equal(call('git fetch --all --prune', ['sync']).kind, 'allow');
+  assert.equal(call('git fetch', []).kind, 'deny');
+  assert.equal(call('git fetch', ['push', 'pull']).kind, 'deny');
+  assert.equal(call('git fetch', [], { auth: ambiguous('sync') }).kind, 'ask');
+  assert.equal(call('git fetch --upload-pack=evil', ['sync']).kind, 'deny');
+  assert.equal(call('git --git-dir=C:/other/.git fetch', ['sync']).kind, 'deny');
+  assert.equal(call('git pull', ['sync', 'remote', 'init']).kind, 'deny');
+});
+
+test('first commit is allowed on an unborn default branch, later commits need a feature branch', async () => {
+  const tmp = await mkdtemp(path.join(testDir, '.tmp-'));
+  try {
+    runGit(['init', '-q', '-b', 'main'], tmp);
+    runGit(['config', 'user.name', 'Guard Test'], tmp);
+    runGit(['config', 'user.email', 'guard@example.invalid'], tmp);
+    runGit(['config', 'commit.gpgsign', 'false'], tmp);
+    await writeFile(path.join(tmp, 'README.md'), 'initial\n', 'utf8');
+    runGit(['add', 'README.md'], tmp);
+
+    const unborn = await inspectRepository(tmp, { checkStaged: true, checkHead: true });
+    assert.equal(unborn.ok, true);
+    assert.equal(unborn.branch, 'main');
+    assert.equal(unborn.hasCommits, false);
+    assert.equal(unborn.hasStagedChanges, true);
+    const first = call('git commit -m "Initial commit"', ['commit'], { workdir: tmp, inspectRepository: undefined });
+    assert.equal(first.kind, 'allow');
+
+    runGit(['commit', '-q', '-m', 'Initial commit'], tmp);
+    const born = await inspectRepository(tmp, { checkHead: true });
+    assert.equal(born.hasCommits, true);
+    const second = call('git commit -m "second"', ['commit'], { workdir: tmp, inspectRepository: undefined });
+    assert.equal(second.kind, 'deny');
+    assert.match(second.reason, /current branch is "main"/);
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
   }
 });
 
@@ -190,10 +259,11 @@ test('push enforces authorization, feature branch, no force, and protected refs'
 test('only the documented git writes are allowed; all other subcommands fail closed', () => {
   const all = ['commit', 'push', 'branch', 'pr', 'merge', 'remoteFile'];
   for (const command of [
-    'git fetch', 'git pull', 'git clone https://example.invalid/repo.git',
+    'git pull', 'git clone https://example.invalid/repo.git',
     'git merge feat/demo', 'git rebase master', 'git cherry-pick abc', 'git revert abc',
     'git reset --hard', 'git restore file', 'git rm file', 'git mv a b', 'git tag v1',
-    'git tag -d v1', 'git branch -d old', 'git branch -m old new', 'git remote add origin x',
+    'git tag -d v1', 'git branch -d old', 'git branch -m old new',
+    'git remote add origin https://example.invalid/repo.git', 'git remote set-url origin x',
     'git stash', 'git stash pop', 'git stash drop', 'git stash apply',
     'git checkout .', 'git config user.name x', 'git clean -fd', 'git am patch', 'git apply patch',
     'git unknown-subcommand',

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Git workflow rules",
-    "description": "Global, always-on Git workflow policy for every DSH session. Injects the rules into the system prompt and guards git, gh, shell, and GitHub MCP calls: writes need explicit human authorization, git add is blocked, master/main is protected, force push is forbidden, and commit/PR flows follow the configured workflow."
+    "description": "Global, always-on Git workflow policy for every DSH session. Injects the rules into the system prompt and guards git, gh, shell, and GitHub MCP calls: writes need explicit human authorization, git add is blocked, master/main is protected after the first commit, force push is forbidden, and controlled lifecycle exceptions cover init, initial commit, baseline switching, remote add, and fetch. Every allowed GitHub MCP write also requires a fresh approval prompt; PR creation validates head/base/title/body, and update/review/comment/issue writes use separate authorization categories."
   }
 }

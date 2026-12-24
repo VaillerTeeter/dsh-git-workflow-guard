@@ -28,12 +28,65 @@ test('non-trigger completion phrases never authorize a write', () => {
   }
 });
 
+test('lifecycle triggers recognize init, remote add, fetch, and baseline switches', () => {
+  assert.deepEqual(list(analyzeAuthorization('初始化仓库').allowed), ['init']);
+  assert.deepEqual(list(analyzeAuthorization('请初始化 git').allowed), ['init']);
+  assert.deepEqual(list(analyzeAuthorization('git init').allowed), ['init']);
+  assert.deepEqual(list(analyzeAuthorization('initialize a git repository').allowed), ['init']);
+  assert.deepEqual(list(analyzeAuthorization('添加远程 origin').allowed), ['remote']);
+  assert.deepEqual(list(analyzeAuthorization('关联 GitHub 远程仓库').allowed), ['remote']);
+  assert.deepEqual(list(analyzeAuthorization('add remote origin').allowed), ['remote']);
+  assert.deepEqual(list(analyzeAuthorization('fetch').allowed), ['sync']);
+  assert.deepEqual(list(analyzeAuthorization('同步远端').allowed), ['sync']);
+  assert.deepEqual(list(analyzeAuthorization('拉取远程更新').allowed), ['sync']);
+  assert.deepEqual(list(analyzeAuthorization('切回 main').allowed), ['branch']);
+  assert.deepEqual(list(analyzeAuthorization('切换到 master').allowed), ['branch']);
+  assert.deepEqual(list(analyzeAuthorization('switch to main').allowed), ['branch']);
+
+  const negated = analyzeAuthorization('不要初始化仓库，也别 fetch');
+  assert.equal(negated.allowed.size, 0);
+  assert.equal(negated.negated.has('init'), true);
+  assert.equal(negated.negated.has('sync'), true);
+  const meta = analyzeAuthorization('如果我说 git init 会怎么样？');
+  assert.equal(meta.allowed.has('init'), false);
+  assert.equal(meta.ambiguous.has('init'), true);
+});
+
 test('PR wording containing 提交 is not treated as a local commit trigger', () => {
   const pr = analyzeAuthorization('提交这个 PR');
   assert.deepEqual(list(pr.allowed), ['pr']);
   const both = analyzeAuthorization('请创建 PR 然后合并');
   assert.deepEqual(list(both.allowed), ['merge', 'pr']);
   assert.equal(both.allowed.has('commit'), false);
+});
+
+test('PR edit/close, review, comment, and issue triggers stay in their own categories', () => {
+  assert.deepEqual(list(analyzeAuthorization('修改 PR 标题').allowed), ['prEdit']);
+  assert.deepEqual(list(analyzeAuthorization('更新这个 PR 的描述').allowed), ['prEdit']);
+  assert.deepEqual(list(analyzeAuthorization('把 PR 标题改成英文').allowed), ['prEdit']);
+  assert.deepEqual(list(analyzeAuthorization('update the PR body').allowed), ['prEdit']);
+  assert.deepEqual(list(analyzeAuthorization('PR title should be changed').allowed), ['prEdit']);
+  assert.deepEqual(list(analyzeAuthorization('关闭 PR').allowed), ['prClose']);
+  assert.deepEqual(list(analyzeAuthorization('close this PR').allowed), ['prClose']);
+  assert.deepEqual(list(analyzeAuthorization('review 这个 PR').allowed), ['review']);
+  assert.deepEqual(list(analyzeAuthorization('评审一下').allowed), ['review']);
+  assert.deepEqual(list(analyzeAuthorization('评论这个 PR').allowed), ['comment']);
+  assert.deepEqual(list(analyzeAuthorization('回复这条 PR 评论').allowed), ['comment']);
+  assert.deepEqual(list(analyzeAuthorization('创建 issue').allowed), ['issue']);
+  assert.deepEqual(list(analyzeAuthorization('关闭这个 issue').allowed), ['issue']);
+  assert.deepEqual(list(analyzeAuthorization('add a comment to the issue').allowed), ['comment', 'issue']);
+
+  // Creating a PR is not permission to edit or close it.
+  assert.equal(analyzeAuthorization('创建 PR').allowed.has('prEdit'), false);
+  assert.equal(analyzeAuthorization('创建 PR').allowed.has('prClose'), false);
+  // Closing a PR does not authorize editing its title/body.
+  assert.equal(analyzeAuthorization('关闭 PR').allowed.has('prEdit'), false);
+  const negated = analyzeAuthorization('不要关闭 PR');
+  assert.equal(negated.allowed.has('prClose'), false);
+  assert.equal(negated.negated.has('prClose'), true);
+  const meta = analyzeAuthorization('怎么评审 PR？');
+  assert.equal(meta.allowed.has('review'), false);
+  assert.equal(meta.ambiguous.has('review'), true);
 });
 
 test('negations do not authorize, including English contractions', () => {

@@ -11,7 +11,7 @@ These rules apply to every repository in every Session. The installed guard eval
 
 ## Authorization
 - NEVER initiate any Git or GitHub write without an explicit instruction in the latest human message.
-- Explicit triggers: 提交 / commit for a local commit; push / 推送 for pushing; 建分支 / 创建分支 / switch branch for the local feature branch; 创建 PR / 开 PR for a pull request; 合并 / merge for merging; or an explicit direct-remote-write instruction for MCP push_files/create_or_update_file.
+- Explicit triggers: 提交 / commit for a local commit; push / 推送 for pushing; 建分支 / 创建分支 / switch branch for local branch switching; 创建 PR / 开 PR for a pull request; 修改/更新 PR for editing an existing PR; 关闭 PR / close PR for closing one; 合并 / merge for merging; review / 评审 / 审查 for PR reviews; comment / 评论 / 回复 for comments; issue / 议题 / 问题单 for issue writes; 初始化仓库 / 初始化 git / git init for repository initialization; 添加远程 / 配置 remote for git remote add; fetch / 同步远端 / 拉取远端 for git fetch; or an explicit direct-remote-write instruction for MCP push_files/create_or_update_file.
 - "改完了 / 做好了 / 完成了 / 写好了" does NOT authorize a write. A write keyword inside a question, negation, or discussion about these rules is not authorization: the guard asks you to confirm or denies it. Do not bypass it.
 - When blocked: STOP, state which rule applies, and ask the user for explicit confirmation. Never rewrite a command to evade the guard.
 
@@ -22,25 +22,31 @@ These rules apply to every repository in every Session. The installed guard eval
 
 ## Local branch and commit workflow
 - Local git commit is the source of truth. Remote writes must never replace a local commit.
-- Before the first commit, create/switch to a local feature branch named feat/<description>, fix/<description>, or chore/<description>. Use git switch -c <feature-branch>. This is the ONLY extra local Git write allowed besides commit and push, and it still requires an explicit commit/branch instruction. Never commit or push directly to master/main. git checkout is forbidden.
+- Before the first commit of an existing repository, create/switch to a local feature branch named feat/<description>, fix/<description>, or chore/<description>. Use git switch -c <feature-branch>, which requires an explicit commit/branch instruction. For a brand-new repository with an unborn HEAD (no commits yet), the first commit is allowed on the current initial default branch after explicit commit authorization; every later commit must use a feature branch. git switch main/master is allowed as a baseline switch after explicit branch/commit authorization and never creates master/main; committing or pushing directly to master/main remains forbidden after the initial commit. git checkout is forbidden.
+- git init is allowed only with explicit initialization authorization; only plain git init (optional -q/--quiet, --bare, -b/--initial-branch, and at most one target directory) is accepted. git remote add <name> <url> is allowed only with explicit remote-add authorization and without extra options. git fetch is allowed only with explicit fetch/sync authorization. pull, merge, rebase, cherry-pick, and all other history-changing or working-tree-changing commands remain forbidden.
 - NEVER run git add — the user stages files manually. If the staging area is empty when a commit is requested, STOP and prompt exactly: "Staging area is empty. Please stage files with git add first."
-- git commit is allowed only after an explicit 提交/commit instruction, only on a feature branch, and only with a non-empty staging area. Commit only the staged changes; do not add -a/--all, --include, --only, or pathspec arguments that bypass the index.
+- git commit is allowed only after an explicit 提交/commit instruction, only on a feature branch (except the unborn-HEAD initial commit above), and only with a non-empty staging area. Commit only the staged changes; do not add -a/--all, --include, --only, or pathspec arguments that bypass the index.
 - Commit messages (subject and body) must be written in English. Never use Chinese characters. Every line must be at most 100 characters; wrap body lines manually.
 - git push is allowed only after an explicit push/推送 instruction, only from a feature branch, and never with --force, -f, --force-with-lease, --force-if-includes, a leading + refspec, --all, --mirror, --delete, or a destination of master/main. The first push may use git push -u origin <feature-branch>. NEVER push to master/main.
-- All other git write subcommands are forbidden: add, pull, fetch, clone, merge, rebase, cherry-pick, revert, reset, restore, rm, mv, tag writes, branch delete/rename, stash writes, checkout, config modification, clean, am, apply, and any unknown subcommand.
+- All other git write subcommands are forbidden: add, pull, clone, merge, rebase, cherry-pick, revert, reset, restore, rm, mv, tag writes, branch delete/rename, other remote changes, stash writes, checkout, config modification, clean, am, apply, and any unknown subcommand.
 - Persistent terminal writes (terminal_send) are blocked. Use the one-shot pwsh tool for an authorized Git write.
 
 ## GitHub MCP write operation map
+- Every allowed GitHub MCP write call requires BOTH its matching explicit trigger AND a fresh interactive approval prompt from the user. The trigger only opens the confirmation; it never executes the remote write directly. If authorization is ambiguous, the guard asks about the ambiguity; if missing, it denies.
 - mcp__github__create_branch — remote branch management only; requires explicit branch/commit authorization and never replaces the local git switch -c workflow.
-- mcp__github__create_pull_request — requires explicit 创建 PR / 开 PR authorization.
-- mcp__github__merge_pull_request — requires explicit 合并 / merge authorization. Use merge commit semantics; do not use squash/rebase.
-- mcp__github__push_files and mcp__github__create_or_update_file — direct remote file writes only when the user explicitly asks for a direct remote write. They must never be used in place of a local commit and require their own explicit trigger, not merely "提交" or "push".
-- All other GitHub MCP write tools (including add_issue_comment, add_comment_to_pending_review, add_reply_to_pull_request_comment, create_repository, delete_file, fork_repository, issue_write, pull_request_review_write, request_copilot_review, sub_issue_write, update_* tools) are blocked by this rule set. If the user needs one, ask them to update the guard policy.
+- mcp__github__create_pull_request — requires explicit 创建 PR / 开 PR authorization. Its head must not be master/main, base and head must differ (for the same repository), and title and body must be non-empty.
+- mcp__github__merge_pull_request — requires explicit 合并 / merge authorization, followed by interactive confirmation. The guard does not restrict merge_method; when merging through MCP use the repository's intended strategy and follow the original preference for merge commits where applicable.
+- mcp__github__update_pull_request — requires explicit 修改 PR / 更新 PR authorization for title, body, reviewers, draft, base, or reopening. Setting state="closed" additionally requires explicit 关闭 PR / close PR authorization; an update instruction alone never authorizes closing. Every allowed update still needs interactive confirmation.
+- mcp__github__pull_request_review_write and mcp__github__add_comment_to_pending_review — require explicit review/评审/审查 authorization (inline review comments may also use comment authorization), then confirmation.
+- mcp__github__add_reply_to_pull_request_comment, mcp__github__add_issue_comment, and mcp__github__update_issue_comment — require explicit comment/评论/回复 authorization (PR review replies may also use review authorization), then confirmation. add_issue_comment works for both Issue and PR conversation comments.
+- mcp__github__issue_write, mcp__github__sub_issue_write, and mcp__github__update_issue_status — require explicit issue/议题/问题单 authorization, then confirmation.
+- mcp__github__push_files and mcp__github__create_or_update_file — direct remote file writes only when the user explicitly asks for a direct remote write. They must never be used in place of a local commit and require their own explicit trigger, not merely "提交" or "push", followed by confirmation.
+- GitHub MCP write tools outside this map are blocked unconditionally: create_repository, delete_file, fork_repository, request_copilot_review, update_pull_request_branch, and any unknown/future write tool. If the user needs one, ask them to update the guard policy.
 
 ## Pull requests
-- Before creating a PR, write the body draft to tmp/pr-<number>-body.md and wait for the user's explicit confirmation.
-- The PR body MUST follow .github/PULL_REQUEST_TEMPLATE.md when the repository has one: every section is required, none omitted. If there is no template, use clear Summary / Changes / Verification / Risks sections and ask the user to confirm. If a body draft already exists, append to it; never overwrite it.
-- Merging is allowed only after explicit authorization and only through mcp__github__merge_pull_request with merge commit.
+- Before creating a PR, present the intended title and body in the conversation and wait for the user's confirmation; do not require a local tmp draft file. The interactive MCP confirmation is still required before the actual write.
+- The PR body MUST follow .github/PULL_REQUEST_TEMPLATE.md when the repository has one: every section is required, none omitted. If there is no template, use clear Summary / Changes / Verification / Risks sections and ask the user to confirm. When updating a PR body, keep the template structure intact.
+- Merging is allowed only after explicit 合并 / merge authorization and interactive confirmation, through mcp__github__merge_pull_request.
 
 ## General
 - Inspect git status and diff before committing; commit only task-related staged files, never secrets or local caches.

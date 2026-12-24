@@ -24,6 +24,18 @@ export function askDecision(labelEn, labelZh) {
   };
 }
 
+/** A write that is authorized by the latest message but still needs a fresh UI confirmation. */
+export function confirmDecision(labelEn, labelZh) {
+  return {
+    kind: 'ask',
+    reason: `git-workflow-guard: fresh interactive confirmation is required before ${labelEn}.`,
+    displayReason: {
+      en: `Allow this ${labelEn}? The requested GitHub write runs only after your approval.`,
+      zh: `是否允许本次${labelZh}？该 GitHub 写操作只有在你批准后才会执行。`,
+    },
+  };
+}
+
 /**
  * Allow on an explicit trigger, ask when the message is ambiguous, and deny
  * when no trigger exists. A write keyword in a question/rule discussion never
