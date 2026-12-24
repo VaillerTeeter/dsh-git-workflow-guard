@@ -16,10 +16,10 @@ export function denyDecision(reason) {
 export function askDecision(labelEn, labelZh) {
   return {
     kind: 'ask',
-    reason: `git-workflow-guard: the latest user message is ambiguous about authorization for ${labelEn}.`,
+    reason: `dsh-git-workflow-guard: the latest user message is ambiguous about authorization for ${labelEn}.`,
     displayReason: {
-      en: `Allow this ${labelEn}? git-workflow-guard could not find an unambiguous explicit authorization in your latest message.`,
-      zh: `是否允许本次${labelZh}？git-workflow-guard 未能在你最新的消息中识别到明确、无歧义的授权。`,
+      en: `Allow this ${labelEn}? dsh-git-workflow-guard could not find an unambiguous explicit authorization in your latest message.`,
+      zh: `是否允许本次${labelZh}？dsh-git-workflow-guard 未能在你最新的消息中识别到明确、无歧义的授权。`,
     },
   };
 }
@@ -28,7 +28,7 @@ export function askDecision(labelEn, labelZh) {
 export function confirmDecision(labelEn, labelZh) {
   return {
     kind: 'ask',
-    reason: `git-workflow-guard: fresh interactive confirmation is required before ${labelEn}.`,
+    reason: `dsh-git-workflow-guard: fresh interactive confirmation is required before ${labelEn}.`,
     displayReason: {
       en: `Allow this ${labelEn}? The requested GitHub write runs only after your approval.`,
       zh: `是否允许本次${labelZh}？该 GitHub 写操作只有在你批准后才会执行。`,

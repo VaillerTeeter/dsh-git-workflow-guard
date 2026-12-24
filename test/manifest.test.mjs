@@ -9,7 +9,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 test('manifest exports and files describe the Host-only global bundle', async () => {
   const manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
   const lock = JSON.parse(await readFile(path.join(root, 'package-lock.json'), 'utf8'));
-  assert.equal(manifest.name, '@local/git-workflow-guard');
+  assert.equal(manifest.name, 'dsh-git-workflow-guard');
   assert.equal(lock.version, manifest.version);
   assert.equal(lock.packages[''].version, manifest.version);
   assert.equal(manifest.exports['.'], './src/index.js');
@@ -33,5 +33,5 @@ test('manifest exports and files describe the Host-only global bundle', async ()
 
   const patch = await readFile(path.join(root, 'cordis.patch.yml'), 'utf8');
   assert.match(patch, /id: git-workflow-guard/);
-  assert.match(patch, /@local\/git-workflow-guard/);
+  assert.match(patch, /dsh-git-workflow-guard/);
 });

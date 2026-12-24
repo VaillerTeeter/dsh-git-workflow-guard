@@ -15,8 +15,8 @@
 
 ```bash
 # 1. Fork 本仓库到你的账号，然后克隆
-git clone git@github.com:<your-username>/git-workflow-guard.git
-cd git-workflow-guard
+git clone git@github.com:<your-username>/dsh-git-workflow-guard.git
+cd dsh-git-workflow-guard
 
 # 2. 运行测试（纯 Host 插件，无依赖、无构建步骤）
 npm test

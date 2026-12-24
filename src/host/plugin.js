@@ -31,7 +31,7 @@ export function apply(ctx) {
     order: 145,
     text: GIT_WORKFLOW_RULES,
     interpolate: false,
-  }), 'git-workflow-guard: rules prompt');
+  }), 'dsh-git-workflow-guard: rules prompt');
 
   const decided = new WeakMap();
   const decide = (execution) => {
@@ -54,11 +54,11 @@ export function apply(ctx) {
       return { kind: 'deny', reason: decision.reason, info: decision.info };
     }
     return next();
-  }), 'git-workflow-guard: write approvals');
+  }), 'dsh-git-workflow-guard: write approvals');
 
   ctx.effect(() => ctx.tools.guard((execution) => {
     const decision = decide(execution);
     if (decision.kind === 'deny') return { reason: decision.reason, info: decision.info };
     return undefined;
-  }), 'git-workflow-guard: tool guard');
+  }), 'dsh-git-workflow-guard: tool guard');
 }

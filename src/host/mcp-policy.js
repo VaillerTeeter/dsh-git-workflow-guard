@@ -144,7 +144,7 @@ export function evaluateGitHubMcpCall(toolName, auth, args = {}) {
   if (write === undefined) {
     return denyDecision(
       `Git workflow rule: GitHub MCP tool "${rawName}" is not permitted by the MCP operation map. `
-      + 'Use only read-only GitHub tools or the write tools explicitly listed by the installed git-workflow-guard policy. '
+      + 'Use only read-only GitHub tools or the write tools explicitly listed by the installed dsh-git-workflow-guard policy. '
       + 'MCP must never replace the local git commit workflow.',
     );
   }
