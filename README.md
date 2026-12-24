@@ -22,6 +22,8 @@
 | 创建/切换到本地功能分支、切回基线分支 | `创建分支`、`建分支`、`切换到 … 分支`、`切回 main`、`create branch`、`switch branch`、`switch to main` 等带创建/切换动词的表达；或与 `提交` 同时出现时自动允许先建功能分支 |
 | 重命名当前本地分支（`git branch -m/--move`） | `重命名分支`、`分支改名`、`把 master 改名为 … 分支`、`rename branch` 等明确分支授权；目标必须是 `feat/`、`fix/`、`chore/` 分支 |
 | 修改已有提交的说明（Git 底层对象维护） | `改一下commit`、`重写历史`、`修复旧提交`、`reword commits`、`rewrite history` 等明确维护授权；只能用于重排本地提交说明，不能改变内容或文件树 |
+| 创建空的 `master` 基线（空树根提交） | `空的master分支`、`空init提交`、`empty master branch`、`empty root commit` 等明确授权；与 `history`、`commit`、`branch` 授权互相独立 |
+| 将功能分支历史嫁接到 `master`（re-parent） | `rebase`、`嫁接到主分支`、`graft commits onto master`、`reparent ... onto main/master` 等明确 `graft` 授权；与 `history`、`emptyMaster` 独立 |
 | 修改已有 PR（`update_pull_request` 的标题/正文/reviewers/draft/base/重新打开） | `修改 PR`、`更新 PR`、`把 PR 标题改成…`、`update PR`、`PR title should be changed` 等 |
 | 关闭 PR（`update_pull_request` 的 `state: "closed"`） | 必须另外明确说 `关闭 PR`、`close PR` 等；只说“修改 PR”不授权关闭 |
 | PR 评审（`pull_request_review_write`、`add_comment_to_pending_review`） | `review`、`评审`、`审查`、`代码审查`；行内评论也可以用“评论”类触发 |
@@ -63,6 +65,9 @@
 | `git branch -m <new-name>`、`git branch --move <new-name>`、`--move=<new-name>` | 只需明确分支授权；**只能重命名当前本地分支**，且新名字必须匹配 `feat/`、`fix/`、`chore/` 前缀；现有提交随分支一起移动，不改写历史；拒绝 `-M`/force、显式指定旧分支再给新名字、`-d/-D/--delete` 和其他 branch 写形式；`--git-dir/--work-tree` 与 `terminal_send` 写同样拒绝 |
 | `git commit-tree <tree-oid> [-p <parent-oid>] -F <message-file>` | 必须使用独立的 `history` 授权；只接受一个 40-64 位十六进制 tree OID、最多一个 `-p` parent OID 和必需的 `-F` 消息文件；拒绝 merge 多 parent、`-m`、额外选项、任意 treeish 表达式、间接 `--git-dir/--work-tree` 和 `terminal_send` 写 |
 | `git update-ref refs/heads/<current-feature-branch> <new-oid> <expected-old-oid>` | 必须使用独立的 `history` 授权；只接受三个参数且必须带旧值 CAS；当前分支必须是 `feat/`、`fix/`、`chore/`，且与目标 ref 完全一致；工作区与暂存区必须干净；不得移动 master/main、tag 或其他 ref；间接 `--git-dir/--work-tree` 和 `terminal_send` 写同样拒绝 |
+| `git commit-tree <empty-tree-oid> -F <message-file>`（无 `-p`） | 使用独立的 `emptyMaster` 授权（或 `history`）；tree 必须是 Git 规范的 SHA-1 空树 `4b825dc642cb6eb9a060e54bf8d69288fbee4904` 或 SHA-256 空树 `6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321`；不能带 parent，消息必须来自 `-F` 文件；用于创建空的根提交对象 |
+| `git update-ref refs/heads/master <new-oid> 000…000` | 必须使用独立的 `emptyMaster` 授权；只允许创建 `refs/heads/master`，`<old-oid>` 必须是全零（与 `<new-oid>` 等长，Git CAS 要求该 ref 不存在）；当前分支必须是功能分支；该操作只创建新 ref，不触碰工作区或暂存区，因此允许已有已跟踪改动；不能移动已有 master、main、tag 或其他 ref；间接 `--git-dir/--work-tree` 和 `terminal_send` 写同样拒绝；特性分支的既有历史和父提交不会被修改 |
+| `git commit-tree <tree-oid> -p <new-parent-oid> -F <message-file>` + `git update-ref refs/heads/<current-feature-branch> <new-tip-oid> <old-tip-oid>`（`graft` 授权） | 用于把现有功能分支的提交按原顺序嫁接到 `master` 空根提交上；必须保留每个提交的 tree、说明、作者和提交者元数据，只替换第一个提交的父为 master、后续父为新前驱；只移动当前功能分支，`master` 与其他 ref 不变；只允许 `feat/`、`fix/`、`chore/` 当前分支；因为树必须保持一致、操作不触碰工作区/暂存区，允许功能分支已有已跟踪未提交改动；仍然禁止原生 `rebase/reset/cherry-pick` 等命令、间接 `--git-dir/--work-tree` 与 `terminal_send` 写 |
 | `git init` | 最新消息有明确“初始化仓库 / 初始化 git / git init”授权；只允许普通初始化及 `-q/--quiet`、`--bare`、`-b/--initial-branch`、最多一个目标目录；`--separate-git-dir`、`--template` 等其他选项拒绝 |
 | `git remote add <name> <url>` | 最新消息有明确“添加远程 / 配置 remote / 关联远程仓库”授权；只接受不带额外选项的三参数形式；`set-url`、`remove`、`rename` 等仍拒绝 |
 | `git fetch` | 最新消息有明确 `fetch / 同步远端 / 拉取远端` 授权；拒绝 `--upload-pack`、`--exec`、`--server-option`、`--config` 等可覆盖传输或执行辅助程序的选项；`pull/merge/rebase` 仍拒绝 |
@@ -158,10 +163,10 @@ npm test
 
 - 授权关键词、否定、疑问、规则讨论、PR/commit 区分，init/remote/fetch/基线切换/分支改名/提交说明维护触发词，以及 history/prEdit/prClose/review/comment/issue 分类隔离；
 - shell 分段/tokenizer、多命令、引号、`-C`、`cd`、`git add` 永远拒绝；
-- 分支命名/保护、基线分支切换、当前分支受控改名（含 force/指定旧分支/删除等拒绝边界）、受控提交说明维护（仅严格形式的 `commit-tree` 与干净功能分支当前 ref 的 CAS `update-ref` 可通过，其余 rebase/reset/filter-branch 等仍拒绝）、生命周期例外（init/remote add/fetch 的参数边界）、commit 暂存区/分支/参数校验、全新仓库首提交例外、push force/master/refspec 校验（含真实临时 Git 仓库测试）；
+- 分支命名/保护、基线分支切换、当前分支受控改名（含 force/指定旧分支/删除等拒绝边界）、受控提交说明维护（仅严格形式的 `commit-tree` 与干净功能分支当前 ref 的 CAS `update-ref` 可通过，其余 rebase/reset/filter-branch 等仍拒绝）、空 `master` 基线（仅规范空树根提交与零旧值 CAS 创建 master 可通过）、功能分支历史嫁接（`graft` 授权下 `commit-tree`/`update-ref` 可通过，脏功能分支允许仅重挂父提交且不能移动 master）、生命周期例外（init/remote add/fetch 的参数边界）、commit 暂存区/分支/参数校验、全新仓库首提交例外、push force/master/refspec 校验（含真实临时 Git 仓库测试）；
 - gh 只读、API GET/POST/graphql 校验；
 - MCP 只读工具、14 个允许写工具的关键词 + 二次确认、`create_pull_request` 结构校验、`update_pull_request` 关闭单独授权、未授权/歧义/拒绝其他写工具；
 - `apply()` 注册 prompt/pre-execute/guard 及 mock ctx 的 allow/deny/ask 行为；
 - 清单、图标、locale、文件列表一致性。
 
-当前共 44 项测试，`npm test` 全部通过。
+当前共 49 项测试，`npm test` 全部通过。

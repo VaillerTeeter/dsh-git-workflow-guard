@@ -242,6 +242,87 @@ test('update-ref in history maintenance may move only the current clean feature 
   assert.match(terminal.reason, /terminal_send/);
 });
 
+test('graft authorization allows bounded history plumbing and preserves dirty feature worktrees', () => {
+  const tree = 'a'.repeat(40);
+  const parent = 'b'.repeat(40);
+  const oldOid = '1'.repeat(40);
+  const newOid = '2'.repeat(40);
+  const ref = 'refs/heads/feat/demo';
+  const message = 'D:/work/messages/rebase.txt';
+  const dirty = () => ({ ok: true, branch: 'feat/demo', hasUncommittedChanges: true });
+  const mainBranch = () => ({ ok: true, branch: 'master', hasUncommittedChanges: true });
+  const missing = () => ({ ok: false, reason: 'not inside a Git repository' });
+  const create = `git commit-tree ${tree} -p ${parent} -F ${message}`;
+  const move = `git update-ref ${ref} ${newOid} ${oldOid}`;
+
+  assert.equal(call(create, ['graft']).kind, 'allow');
+  assert.equal(call(create, []).kind, 'deny');
+  assert.equal(call(create, [], { auth: ambiguous('graft') }).kind, 'ask');
+  assert.equal(call(`git commit-tree ${'4b825dc642cb6eb9a060e54bf8d69288fbee4904'} -F ${message}`, ['graft']).kind, 'deny');
+  assert.equal(call(move, ['graft'], { inspectRepository: dirty }).kind, 'allow');
+  assert.equal(call(move, ['history'], { inspectRepository: dirty }).kind, 'deny');
+  assert.equal(call(move, [], { inspectRepository: dirty }).kind, 'deny');
+  assert.equal(call(move, [], { auth: ambiguous('graft'), inspectRepository: dirty }).kind, 'ask');
+  assert.equal(call(move, ['graft'], { inspectRepository: mainBranch }).kind, 'deny');
+  assert.equal(call(move, ['graft'], { inspectRepository: missing }).kind, 'deny');
+  assert.equal(call(`git update-ref refs/heads/master ${newOid} ${oldOid}`, ['graft'], { inspectRepository: dirty }).kind, 'deny');
+  assert.equal(call(`git update-ref ${ref} ${newOid}`, ['graft'], { inspectRepository: dirty }).kind, 'deny');
+});
+
+test('empty master baseline allows only canonical empty-tree commit-tree with emptyMaster authorization', () => {
+  const emptySha1 = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+  const emptySha256 = '6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321';
+  const parent = 'b'.repeat(40);
+  const message = 'D:/work/messages/empty-master.txt';
+  assert.equal(call(`git commit-tree ${emptySha1} -F ${message}`, ['emptyMaster']).kind, 'allow');
+  assert.equal(call(`git commit-tree ${emptySha256} -F ${message}`, ['emptyMaster']).kind, 'allow');
+  assert.equal(call(`git commit-tree ${emptySha1} -F ${message}`, ['history']).kind, 'allow');
+  assert.equal(call(`git commit-tree ${emptySha1} -F ${message}`, []).kind, 'deny');
+  assert.equal(call(`git commit-tree ${emptySha1} -F ${message}`, ['commit']).kind, 'deny');
+  assert.equal(call(`git commit-tree ${emptySha1} -F ${message}`, [], { auth: ambiguous('emptyMaster') }).kind, 'ask');
+  assert.equal(call(`git commit-tree ${emptySha1} -p ${parent} -F ${message}`, ['emptyMaster']).kind, 'deny');
+  assert.equal(call(`git commit-tree ${'a'.repeat(40)} -F ${message}`, ['emptyMaster']).kind, 'deny');
+  assert.equal(call(`git commit-tree ${emptySha1} -m message`, ['emptyMaster']).kind, 'deny');
+  assert.equal(call(`git --git-dir=C:/other/.git commit-tree ${emptySha1} -F ${message}`, ['emptyMaster']).kind, 'deny');
+});
+
+test('empty master baseline update-ref creates only refs/heads/master from a zero old oid on a feature branch', () => {
+  const clean = () => ({ ok: true, branch: 'feat/demo', hasUncommittedChanges: false });
+  const dirty = () => ({ ok: true, branch: 'feat/demo', hasUncommittedChanges: true });
+  const missing = () => ({ ok: false, reason: 'not inside a Git repository' });
+  const mainBranch = () => ({ ok: true, branch: 'master', hasUncommittedChanges: false });
+  const newOid = '2'.repeat(40);
+  const zeros = '0'.repeat(40);
+  const oldOid = '1'.repeat(40);
+  const command = `git update-ref refs/heads/master ${newOid} ${zeros}`;
+  assert.equal(call(command, ['emptyMaster'], { inspectRepository: clean }).kind, 'allow');
+  assert.equal(call(command, [], { inspectRepository: clean }).kind, 'deny');
+  assert.equal(call(command, ['history'], { inspectRepository: clean }).kind, 'deny');
+  assert.equal(call(command, ['commit'], { inspectRepository: clean }).kind, 'deny');
+  assert.equal(call(command, [], { auth: ambiguous('emptyMaster'), inspectRepository: clean }).kind, 'ask');
+  for (const invalid of [
+    `git update-ref refs/heads/master ${newOid}`,
+    `git update-ref refs/heads/main ${newOid} ${zeros}`,
+    `git update-ref refs/heads/master ${newOid} ${oldOid}`,
+    `git update-ref refs/heads/master ${zeros} ${zeros}`,
+    `git update-ref -m reason refs/heads/master ${newOid} ${zeros}`,
+    `git update-ref refs/tags/master ${newOid} ${zeros}`,
+    `git update-ref refs/heads/master ${newOid} ${zeros} extra`,
+    `git --git-dir=C:/other/.git update-ref refs/heads/master ${newOid} ${zeros}`,
+  ]) {
+    assert.equal(call(invalid, ['emptyMaster'], { inspectRepository: clean }).kind, 'deny', invalid);
+  }
+  // Creating a new ref never touches the working tree or index, so tracked edits are harmless.
+  assert.equal(call(command, ['emptyMaster'], { inspectRepository: dirty }).kind, 'allow');
+  assert.equal(call(command, ['emptyMaster'], { inspectRepository: missing }).kind, 'deny');
+  assert.equal(call(command, ['emptyMaster'], { inspectRepository: mainBranch }).kind, 'deny');
+  const terminal = evaluateToolCall({
+    name: 'terminal_send', arguments: { text: command }, agent: null,
+  }, { authorization: auth('emptyMaster') });
+  assert.equal(terminal.kind, 'deny');
+  assert.match(terminal.reason, /terminal_send/);
+});
+
 test('lifecycle exceptions require their own explicit triggers and stay narrowly scoped', () => {
   assert.equal(call('git init', ['init']).kind, 'allow');
   assert.equal(call('git init -q', ['init']).kind, 'allow');
