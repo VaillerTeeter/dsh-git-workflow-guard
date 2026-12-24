@@ -125,34 +125,6 @@ MCP 服务器当前在 DSH 中配置为 `toolLoading: on-demand`：先调用 `mc
 - Commit message 的英文/行长规则目前没有硬校验，后续交给 CI；PR 模板和草稿正文确认也属于提示词要求。MCP 写调用的界面确认、参数校验和授权分类是硬拦截。
 - 建议同时在 GitHub 仓库启用分支保护（禁止 force push、禁止直接推 `master/main`），并在需要时给仓库添加 `commit-msg`/`pre-push` Git 钩子作为 DSH 之外的防线。
 
-## 源码结构
-
-参考另外两个插件：根目录只留清单、加载声明、说明、图标、元数据和 `.gitignore`；代码全部在 `src/`。本插件是纯 Host 插件，没有浏览器端，因此没有 `lib/client.js` 和前端构建脚本，也没有任何运行时 npm 依赖。
-
-```text
-git-workflow-guard/
-├─ package.json                 # DSH bundle 清单；exports "." -> src/index.js
-├─ cordis.patch.yml             # 插入 @local/git-workflow-guard
-├─ README.md
-├─ .gitignore
-├─ assets/icon.svg              # 盾牌 + 对勾图标
-├─ locale/
-│  ├─ en.json / zh.json         # 插件列表/详情元数据
-└─ src/
-   ├─ index.js                  # 导出 inject、apply、POLICY_ERROR
-   └─ host/
-      ├─ plugin.js              # apply：注册系统提示 section、pre-execute ask/deny、guard
-      ├─ prompt.js              # 全局规则文本与 section 名
-      ├─ policy.js              # 工具入口分发：MCP / shell / 非 Git 工具放行
-      ├─ authorization.js       # 最近人类消息读取、触发词、否定/疑问/规则讨论识别
-      ├─ decisions.js           # allow / deny / ask 与错误身份
-      ├─ shell-command.js       # PowerShell/Bash 分段、引号处理、git/gh 解析
-      ├─ git-state.js           # .git/HEAD 分支读取、暂存区检查、功能分支校验
-      ├─ git-policy.js          # git 子命令白名单、分支/提交/推送校验
-      ├─ gh-policy.js           # gh 只读白名单与 API GET 校验
-      └─ mcp-policy.js          # mcp__github__* 读工具与写工具映射
-```
-
 ## 测试
 
 ```powershell
@@ -170,3 +142,13 @@ npm test
 - 清单、图标、locale、文件列表一致性。
 
 当前共 49 项测试，`npm test` 全部通过。
+
+## CI 检查说明
+
+> 详细的 CI 检查规则文档已独立维护，请参阅 [ci-checks.md](.github/docs/ci/ci-checks.md)。
+
+## 相关链接
+
+- [贡献指南](./CONTRIBUTING.md)
+- [安全策略](./SECURITY.md)
+- [行为准则](./CODE_OF_CONDUCT.md)

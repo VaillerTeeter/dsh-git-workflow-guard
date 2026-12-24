@@ -1,0 +1,589 @@
+name: Lint
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    branches:
+      - master
+  push:
+    branches:
+      - master
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+
+  markdown-lint:
+    name: Markdown Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up lint config
+        run: cp .lintrc/docs/markdown/.markdownlint.json .markdownlint.json
+
+      - name: Lint Markdown files
+        uses: DavidAnson/markdownlint-cli2-action@v24
+        with:
+          globs: "**/*.md"
+
+  yaml-lint:
+    name: YAML Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Lint YAML files
+        uses: ibiqlik/action-yamllint@v3
+        with:
+          file_or_dir: .
+          config_file: .lintrc/general/.yamllint.yml
+
+  js-lint:
+    name: JavaScript Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - name: Check JavaScript files exist
+        id: check-js
+        run: |
+          mapfile -t JS_FILES < <(find . \
+            \( -name "*.js" -o -name "*.jsx" -o -name "*.mjs" -o -name "*.cjs" \) \
+            ! -path "./.github/*" ! -path "./.lintrc/*" ! -path "./.git/*" ! -path "./node_modules/*" ! -path "./coverage/*" ! -path "./test/.tmp-*" 2>/dev/null)
+          if [ ${#JS_FILES[@]} -gt 0 ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "Found ${#JS_FILES[@]} JavaScript file(s)."
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "No JavaScript files found."
+          fi
+
+      - name: Install JavaScript lint tools
+        if: steps.check-js.outputs.found == 'true'
+        run: |
+          npm init -y
+          npm install --save-dev \
+            eslint@8 \
+            eslint-plugin-import@2 \
+            eslint-plugin-unicorn@52 \
+            eslint-plugin-sonarjs@0.25 \
+            eslint-plugin-security@2 \
+            eslint-plugin-promise@6 \
+            eslint-plugin-n@17 \
+            eslint-plugin-jsdoc@48 \
+            prettier@3
+
+      - name: Prettier (format check)
+        if: steps.check-js.outputs.found == 'true'
+        run: |
+          mapfile -t JS_FMT_FILES < <(find . \
+            \( -name "*.js" -o -name "*.jsx" -o -name "*.mjs" -o -name "*.cjs" \) \
+            ! -path "./.github/*" ! -path "./.lintrc/*" ! -path "./.git/*" ! -path "./node_modules/*" ! -path "./coverage/*" ! -path "./test/.tmp-*" 2>/dev/null)
+          if [ ${#JS_FMT_FILES[@]} -gt 0 ]; then
+            npx prettier --config .lintrc/frontend/prettier/.prettierrc \
+              --check "${JS_FMT_FILES[@]}"
+          fi
+
+      - name: ESLint (static analysis)
+        if: steps.check-js.outputs.found == 'true'
+        run: |
+          mapfile -t JS_FILES < <(find . \
+            \( -name "*.js" -o -name "*.jsx" -o -name "*.mjs" -o -name "*.cjs" \) \
+            ! -path "./.github/*" ! -path "./.lintrc/*" ! -path "./.git/*" ! -path "./node_modules/*" ! -path "./coverage/*" ! -path "./test/.tmp-*" 2>/dev/null)
+          npx eslint --max-warnings 0 --config .lintrc/frontend/javascript/.eslintrc-js.json "${JS_FILES[@]}"
+
+  json-lint:
+    name: JSON Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Check JSON files exist
+        id: check-json
+        run: |
+          mapfile -t JSON_FILES < <(find . -name "*.json" \
+            ! -path "./.github/*" ! -path "./.lintrc/*" ! -path "./.vscode/*" ! -path "./node_modules/*" ! -path "./.git/*" 2>/dev/null)
+          if [ ${#JSON_FILES[@]} -gt 0 ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "Found ${#JSON_FILES[@]} JSON file(s)."
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "No JSON files found, skipping."
+          fi
+
+      - name: Set up Node.js
+        if: steps.check-json.outputs.found == 'true'
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - name: Install jsonlint + prettier
+        if: steps.check-json.outputs.found == 'true'
+        run: npm install -g @prantlf/jsonlint@16.0.0 prettier@3.4.2
+
+      - name: jsonlint (syntax check)
+        if: steps.check-json.outputs.found == 'true'
+        run: |
+          mapfile -t JSON_FILES < <(find . -name "*.json" \
+            ! -path "./.github/*" ! -path "./.lintrc/*" ! -path "./.vscode/*" ! -path "./node_modules/*" ! -path "./.git/*" 2>/dev/null)
+          FAILED=0
+          for f in "${JSON_FILES[@]}"; do
+            jsonlint --quiet "$f" || { echo "FAIL: $f"; FAILED=1; }
+          done
+          [ "$FAILED" -eq 0 ] || exit 1
+          echo "JSON syntax check passed."
+
+      - name: prettier (format check)
+        if: steps.check-json.outputs.found == 'true'
+        run: |
+          mapfile -t JSON_FILES < <(find . -name "*.json" \
+            ! -path "./.github/*" ! -path "./.lintrc/*" ! -path "./.vscode/*" ! -path "./node_modules/*" ! -path "./.git/*" 2>/dev/null)
+          prettier --config .lintrc/frontend/prettier/.prettierrc --check "${JSON_FILES[@]}"
+
+  github-actions-lint:
+    name: GitHub Actions Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Check GitHub Actions files exist
+        id: check-gha
+        run: |
+          mapfile -t GHA_FILES < <(find .github/workflows -name "*.yml" \
+            -o -name "*.yaml" 2>/dev/null)
+          if [ ${#GHA_FILES[@]} -gt 0 ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "Found ${#GHA_FILES[@]} workflow file(s)."
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "No GitHub Actions workflow files found, skipping."
+          fi
+
+      - name: Install actionlint
+        if: steps.check-gha.outputs.found == 'true'
+        run: |
+          ACTIONLINT_VER="1.7.7"
+          curl -sSL \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VER}/actionlint_${ACTIONLINT_VER}_linux_amd64.tar.gz" \
+            | tar xz -C /usr/local/bin/ actionlint
+          chmod +x /usr/local/bin/actionlint
+
+      - name: Install ShellCheck (actionlint dependency)
+        if: steps.check-gha.outputs.found == 'true'
+        run: sudo apt-get install -y --quiet shellcheck
+
+      - name: actionlint
+        if: steps.check-gha.outputs.found == 'true'
+        run: |
+          mapfile -t GHA_FILES < <(find .github/workflows -name "*.yml" \
+            -o -name "*.yaml" 2>/dev/null)
+          actionlint "${GHA_FILES[@]}"
+
+  secret-scan:
+    name: Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          config-path: .lintrc/security/.gitleaks.toml
+
+  sast-scan:
+    name: SAST Scan (Semgrep)
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Semgrep
+        run: |
+          pip install --upgrade pip
+          pip install semgrep
+
+      - name: Run Semgrep SAST
+        run: |
+          semgrep \
+            --config .lintrc/security/.semgrep.yml \
+            --config p/owasp-top-ten \
+            --config p/secrets \
+            --config p/security-audit \
+            --config p/r2c-security-audit \
+            --config p/jwt \
+            --config p/xss \
+            --error \
+            --exclude ".lintrc/" \
+            --exclude "node_modules/" \
+            --exclude "dist/" \
+            --exclude "*.lock" \
+            --exclude "*.sum" \
+            .
+
+  dependency-scan:
+    name: Dependency Vulnerability Scan (Trivy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run Trivy filesystem scan
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
+            | sh -s -- -b /usr/local/bin
+          trivy fs \
+            --ignore-unfixed \
+            --vuln-type library \
+            --severity CRITICAL,HIGH,MEDIUM \
+            --ignorefile .lintrc/security/.trivyignore \
+            --exit-code 1 \
+            .
+
+  license-check:
+    name: License Compliance Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "lts/*"
+
+      - name: Check Node.js licenses
+        run: |
+          if [ -f "package.json" ]; then
+            npx license-checker \
+              --onlyAllow \
+              "MIT;Apache-2.0;BSD-2-Clause;BSD-3-Clause;ISC;CC0-1.0;Unlicense;0BSD" \
+              --excludePrivatePackages
+          else
+            echo "No package.json found, skipping Node.js license check."
+          fi
+
+  editorconfig-lint:
+    name: EditorConfig Lint (editorconfig-checker)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check for .editorconfig
+        id: check
+        run: |
+          if [ -f ".editorconfig" ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install editorconfig-checker
+        if: steps.check.outputs.found == 'true'
+        run: |
+          EC_VER="3.0.3"
+          curl -fsSL \
+            "https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v${EC_VER}/ec-linux-amd64.tar.gz" \
+            | tar xz -C /usr/local/bin --strip-components=1
+          mv /usr/local/bin/ec-linux-amd64 /usr/local/bin/ec
+
+      - name: Run editorconfig-checker
+        if: steps.check.outputs.found == 'true'
+        run: ec
+
+  biome-lint:
+    name: Biome (JS/TS Unified Linter)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check for JS/TS files
+        id: check
+        run: |
+          COUNT=$(find . -name "*.js" -o -name "*.ts" -o -name "*.jsx" -o -name "*.tsx" \
+            | { grep -vc "node_modules\|dist\|build\|\.next\|\.nuxt" || true; })
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Node.js
+        if: steps.check.outputs.count != '0'
+        uses: actions/setup-node@v6
+        with:
+          node-version: "lts/*"
+
+      - name: Install biome
+        if: steps.check.outputs.count != '0'
+        run: npm install -g @biomejs/biome@1.9.4
+
+      - name: Run biome check
+        if: steps.check.outputs.count != '0'
+        run: |
+          biome check \
+            --config-path .lintrc/frontend/biome.json \
+            --diagnostic-level=warn \
+            .
+
+  vale-lint:
+    name: Vale (Documentation Quality)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check for doc files
+        id: check
+        run: |
+          COUNT=$(find . -name "*.md" -o -name "*.rst" -o -name "*.adoc" -o -name "*.txt" \
+            | { grep -vc "node_modules\|vendor\|\.git" || true; })
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+
+      - name: Install xsltproc
+        if: steps.check.outputs.count != '0'
+        run: sudo apt-get install -y xsltproc
+
+      - name: Install vale
+        if: steps.check.outputs.count != '0'
+        run: |
+          VALE_VER="3.9.4"
+          curl -fsSL \
+            "https://github.com/errata-ai/vale/releases/download/v${VALE_VER}/vale_${VALE_VER}_Linux_64-bit.tar.gz" \
+            | tar xz -C /usr/local/bin vale
+
+      - name: Sync vale packages
+        if: steps.check.outputs.count != '0'
+        run: vale --config .lintrc/docs/vale.ini sync
+
+      - name: Run vale
+        if: steps.check.outputs.count != '0'
+        run: |
+          vale --config .lintrc/docs/vale.ini \
+            --output=line \
+            --glob='*.{md,rst,adoc,txt}' \
+            .
+
+  commitlint-lint:
+    name: Commitlint (Commit Message)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "lts/*"
+
+      - name: Install commitlint
+        run: |
+          npm install \
+            @commitlint/cli@19.6.0 \
+            @commitlint/config-conventional@19.6.0 \
+            conventional-changelog-conventionalcommits@8.0.0
+
+      - name: Lint commits
+        run: |
+          from="${{ github.event.pull_request.base.sha }}"
+          to="${{ github.event.pull_request.head.sha }}"
+          failed=0
+          mapfile -t shas < <(git log --format="%H" "${from}..${to}")
+          if [[ ${#shas[@]} -eq 0 ]]; then
+            echo "No commits to lint."
+            exit 0
+          fi
+          for sha in "${shas[@]}"; do
+            subject=$(git log -1 --format=%s "$sha")
+            echo "--- Linting commit ${sha} : ${subject} ---"
+            # Strip any leading UTF-8 BOM (EF BB BF) before linting so that
+            # commits authored with Windows tooling do not fail header rules.
+            msg=$(git log -1 --format=%B "$sha" | sed '1s/^\xEF\xBB\xBF//')
+            if ! printf '%s\n' "$msg" \
+                | npx commitlint \
+                    --config .lintrc/git/.commitlintrc.cjs \
+                    --verbose; then
+              echo "commitlint FAILED for commit ${sha} : ${subject}"
+              failed=1
+            fi
+          done
+          exit $failed
+
+  knip-lint:
+    name: Knip (Dead Code Detection)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check for package.json
+        id: check
+        run: |
+          if [ -f "package.json" ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "No package.json found, skipping Knip."
+          fi
+
+      - name: Set up Node.js
+        if: steps.check.outputs.found == 'true'
+        uses: actions/setup-node@v6
+        with:
+          node-version: "lts/*"
+
+      - name: Install dependencies
+        if: steps.check.outputs.found == 'true'
+        run: |
+          if [ -f "pnpm-lock.yaml" ]; then
+            npm install -g pnpm@9.15.4 && pnpm install --frozen-lockfile
+          elif [ -f "yarn.lock" ]; then
+            yarn install --frozen-lockfile
+          else
+            npm ci
+          fi
+
+      - name: Install knip
+        if: steps.check.outputs.found == 'true'
+        run: npm install -g knip@5.38.0
+
+      - name: Run knip
+        if: steps.check.outputs.found == 'true'
+        run: |
+          knip \
+            --config .lintrc/frontend/knip.json \
+            --no-progress
+
+  cspell-lint:
+    name: CSpell (Spelling Check)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "lts/*"
+
+      - name: Install cspell
+        run: npm install -g cspell@8.17.1
+
+      - name: Run cspell
+        run: |
+          cspell lint \
+            --config .lintrc/general/cspell.json \
+            --no-progress \
+            --no-summary \
+            --gitignore \
+            --exclude ".lintrc/**" \
+            "**"
+
+  yamllint-strict:
+    name: YAML Lint Strict
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check for YAML files
+        id: check
+        run: |
+          COUNT=$(find . \( -name "*.yml" -o -name "*.yaml" \) \
+            ! -path "./.github/*" \
+            | { grep -vc "node_modules\|vendor" || true; })
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Python
+        if: steps.check.outputs.count != '0'
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+
+      - name: Install yamllint
+        if: steps.check.outputs.count != '0'
+        run: pip install yamllint==1.35.1
+
+      - name: Run yamllint (strict)
+        if: steps.check.outputs.count != '0'
+        run: |
+          find . \( -name "*.yml" -o -name "*.yaml" \) \
+            ! -path "./.github/*" \
+            | grep -v "node_modules\|vendor" \
+            | xargs yamllint \
+              -c .lintrc/general/.yamllint.yml \
+              --strict
+
+  ls-lint:
+    name: ls-lint (File Naming)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install ls-lint
+        run: |
+          LS_LINT_VER="2.3.1"
+          curl -sL "https://github.com/loeffel-io/ls-lint/releases/download/v${LS_LINT_VER}/ls-lint-linux-amd64" \
+            -o /usr/local/bin/ls-lint && chmod +x /usr/local/bin/ls-lint
+
+      - name: Run ls-lint
+        run: |
+          ls-lint \
+            --config .lintrc/general/.ls-lint.yml
+
+  # ============================================================
+  # Summary gate — used as the single required status check
+  # ============================================================
+
+  # ============================================================
+  # Summary gate - used as the single required status check
+  # ============================================================
+  all-checks:
+    name: All Lint Checks Passed
+    if: always()
+    needs:
+      - markdown-lint
+      - yaml-lint
+      - js-lint
+      - json-lint
+      - github-actions-lint
+      - secret-scan
+      - sast-scan
+      - dependency-scan
+      - license-check
+      - editorconfig-lint
+      - biome-lint
+      - vale-lint
+      - commitlint-lint
+      - knip-lint
+      - cspell-lint
+      - yamllint-strict
+      - ls-lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check all jobs passed
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "Job results: $RESULTS"
+          if echo "$RESULTS" | grep -qE '"failure"|"cancelled"'; then
+            echo "One or more jobs failed or were cancelled."
+            exit 1
+          fi
+          echo "All jobs passed (or were skipped)."
