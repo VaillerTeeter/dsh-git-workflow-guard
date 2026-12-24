@@ -5,7 +5,7 @@ export const RULES_SECTION = 'local:git-workflow-rules';
  * same policy is enforced by the tool guard; keep both in sync when changing
  * the rules.
  */
-export const GIT_WORKFLOW_RULES = `# Git workflow rules (globally enforced by git-workflow-guard)
+export const GIT_WORKFLOW_RULES = `# Git workflow rules (globally enforced by dsh-git-workflow-guard)
 
 These rules apply to every repository in every Session. The installed guard evaluates Git, gh, shell, and GitHub MCP calls before dispatch; a denied call never runs.
 

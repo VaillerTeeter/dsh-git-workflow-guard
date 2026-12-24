@@ -2,7 +2,7 @@
 
 ## Project Name & Purpose
 
-`git-workflow-guard` (`@local/git-workflow-guard`) is a DeepSeek Harness (DSH)
+`dsh-git-workflow-guard` is a DeepSeek Harness (DSH)
 plugin that provides global, always-on Git workflow rules. Once installed in a
 profile, the Host plugin injects a shared policy prompt into every Session and
 subagent and hard-guards Git, gh, shell, and GitHub MCP tool calls before they
@@ -64,7 +64,7 @@ example collection and has no browser client.
 The tree lists every repository file (excluding `.git/`, `node_modules/`, and local temporary caches) with a brief purpose for each file.
 
 ```text
-git-workflow-guard/
+dsh-git-workflow-guard/
 ├─ .editorconfig  # EditorConfig rules: UTF-8, LF, 2-space indent; Markdown keeps trailing spaces and GPL LICENSE indentation is unchecked.
 ├─ .gitignore  # Git ignore rules for dependencies, caches, local build/test artifacts, environment files, and OS/IDE files.
 ├─ AGENTS.md  # This agent-facing repository guide and file map.

@@ -1,5 +1,5 @@
 ---
-# ls-lint 配置 — git-workflow-guard 文件命名规范
+# ls-lint 配置 — dsh-git-workflow-guard 文件命名规范
 # 文档：https://ls-lint.org/2.x/configuration/the-rules.html
 # 用法：ls-lint --config .lintrc/general/.ls-lint.yml
 

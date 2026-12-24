@@ -60,9 +60,9 @@ test('apply registers the global prompt, pre-execute approval gate, and monotoni
   apply(harness.ctx);
 
   assert.deepEqual(harness.labels, [
-    'git-workflow-guard: rules prompt',
-    'git-workflow-guard: write approvals',
-    'git-workflow-guard: tool guard',
+    'dsh-git-workflow-guard: rules prompt',
+    'dsh-git-workflow-guard: write approvals',
+    'dsh-git-workflow-guard: tool guard',
   ]);
   assert.equal(harness.sections.length, 1);
   const section = harness.sections[0];

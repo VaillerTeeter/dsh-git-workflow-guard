@@ -1,4 +1,4 @@
-# Git 工作流规则（Git workflow guard）
+# Git 工作流规则（dsh-git-workflow-guard）
 
 为 DSH 提供一套**全局、始终生效**的 Git 工作流规则。安装到 profile 后，它不依赖仓库里的 `AGENTS.md`，而是由 Host 插件向所有会话和子代理注入规则，并在工具执行前做硬拦截。
 
