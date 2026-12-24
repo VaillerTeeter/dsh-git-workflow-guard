@@ -90,7 +90,7 @@ export function evaluateToolCall(execution, options = {}) {
     ?? (options.auth !== undefined ? options.auth : analyzeAuthorization(latestUserPrompt(execution?.agent)));
 
   if (typeof name === 'string' && name.startsWith(GITHUB_MCP_PREFIX)) {
-    return evaluateGitHubMcpCall(name, auth);
+    return evaluateGitHubMcpCall(name, auth, args);
   }
 
   const shell = extractShellCall(name, args);

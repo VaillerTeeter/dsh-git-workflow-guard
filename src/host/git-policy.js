@@ -175,19 +175,87 @@ function parseSwitchArgs(args) {
 
 function evaluateSwitch(invocation, context) {
   if (context.terminal) return denyDecision(TERMINAL_WRITE_MESSAGE);
-  const authorization = decideAuthorization(context.auth, ['branch', 'commit'], 'local feature-branch switch', '本地功能分支切换');
+  const authorization = decideAuthorization(context.auth, ['branch', 'commit'], 'local branch switch', '本地分支切换');
   if (authorization.kind !== 'allow') return authorization;
   if (invocation.indirect) {
     return denyDecision('Git workflow rule: --git-dir/--work-tree overrides are not allowed for guarded branch switches.');
   }
   const parsed = parseSwitchArgs(invocation.args);
   if (parsed.error) return denyDecision(`Git workflow rule: ${parsed.error}.`);
-  if (!isFeatureBranch(parsed.target)) {
+  const baselineTarget = parsed.create === false && isProtectedBranch(parsed.target);
+  if (!isFeatureBranch(parsed.target) && !baselineTarget) {
     return denyDecision(
       `Git workflow rule: guarded git switch may only create or check out feature branches named `
-      + `feat/<description>, fix/<description>, or chore/<description>; "${parsed.target}" does not match. `
-      + 'Never switch to or commit on master/main through this exception.',
+      + `feat/<description>, fix/<description>, or chore/<description>, or switch to main/master as a baseline branch; `
+      + `"${parsed.target}" does not match. Creating master/main via switch is forbidden.`,
     );
+  }
+  return allowDecision();
+}
+
+function initArgumentsProblem(args) {
+  let positional = 0;
+  for (let index = 0; index < args.length; index += 1) {
+    const token = args[index];
+    if (token === '-q' || token === '--quiet' || token === '--bare') continue;
+    if (token === '-b' || token === '--initial-branch') {
+      const value = args[index + 1];
+      if (!value || value.startsWith('-')) return `git init ${token} requires a branch name.`;
+      index += 1;
+      continue;
+    }
+    if (token.startsWith('--initial-branch=')) {
+      if (token.length === '--initial-branch='.length) return 'git init --initial-branch requires a branch name.';
+      continue;
+    }
+    if (token.startsWith('-')) {
+      return `git init option "${token}" is not allowed by the guarded initialization exception.`;
+    }
+    positional += 1;
+    if (positional > 1) return 'git init accepts at most one target directory.';
+  }
+  return null;
+}
+
+function evaluateInit(invocation, context) {
+  if (context.terminal) return denyDecision(TERMINAL_WRITE_MESSAGE);
+  const authorization = decideAuthorization(context.auth, ['init'], 'git init', 'git init 初始化仓库');
+  if (authorization.kind !== 'allow') return authorization;
+  if (invocation.indirect) {
+    return denyDecision('Git workflow rule: --git-dir/--work-tree overrides are not allowed for guarded git init.');
+  }
+  const problem = initArgumentsProblem(invocation.args);
+  if (problem !== null) return denyDecision(`Git workflow rule: ${problem}`);
+  return allowDecision();
+}
+
+function evaluateRemoteAdd(invocation, context) {
+  if (context.terminal) return denyDecision(TERMINAL_WRITE_MESSAGE);
+  const authorization = decideAuthorization(context.auth, ['remote'], 'git remote add', 'git remote add 添加远程');
+  if (authorization.kind !== 'allow') return authorization;
+  if (invocation.indirect) {
+    return denyDecision('Git workflow rule: --git-dir/--work-tree overrides are not allowed for guarded remote changes.');
+  }
+  const args = invocation.args;
+  if (args.length !== 3 || args[0]?.toLowerCase() !== 'add' || args[1].startsWith('-') || args[2].startsWith('-')) {
+    return denyDecision(
+      'Git workflow rule: only the plain form git remote add <name> <url> is allowed by the guarded remote exception; '
+      + 'remote remove/rename/set-url/prune/update and extra options remain forbidden.',
+    );
+  }
+  return allowDecision();
+}
+
+function evaluateFetch(invocation, context) {
+  if (context.terminal) return denyDecision(TERMINAL_WRITE_MESSAGE);
+  const authorization = decideAuthorization(context.auth, ['sync'], 'git fetch', 'git fetch 同步远端');
+  if (authorization.kind !== 'allow') return authorization;
+  if (invocation.indirect) {
+    return denyDecision('Git workflow rule: --git-dir/--work-tree overrides are not allowed for guarded git fetch.');
+  }
+  const unsafe = invocation.args.find((arg) => /^(?:--upload-pack|--exec|--server-option|--config)(?:=|$)/u.test(arg));
+  if (unsafe !== undefined) {
+    return denyDecision(`Git workflow rule: git fetch option "${unsafe}" can override transport or execute helpers and is not allowed.`);
   }
   return allowDecision();
 }
@@ -205,14 +273,15 @@ function evaluateCommit(invocation, context) {
   const inspect = context.inspectRepository || defaultInspectRepository;
   let repository;
   try {
-    repository = inspect(invocation.cwd, { checkStaged: true });
+    repository = inspect(invocation.cwd, { checkStaged: true, checkHead: true });
   } catch (error) {
     return denyDecision(`Git workflow rule: could not verify the repository before git commit: ${error.message}. Refusing the commit.`);
   }
   if (!repository.ok) {
     return denyDecision(`Git workflow rule: could not verify the current branch and staging area before git commit (${repository.reason}). Refusing the commit.`);
   }
-  if (!isFeatureBranch(repository.branch)) {
+  const initialCommit = repository.hasCommits === false;
+  if (!isFeatureBranch(repository.branch) && !initialCommit) {
     return denyDecision(
       `Git workflow rule: commits must be on a feature branch named feat/<description>, fix/<description>, or chore/<description>; `
       + `the current branch is "${repository.branch}". Create/switch to a feature branch first (with explicit authorization). `
@@ -271,9 +340,12 @@ export function evaluateGitInvocation(invocation, context) {
       : denyDecision('Git workflow rule: only read-only branch listing is allowed (git branch, -a, -r, -v, -vv, --list, --show-current); branch creation/deletion/renaming through git branch is forbidden.');
   }
   if (subcommand === 'remote') {
-    return isReadOnlyRemote(args)
-      ? allowDecision()
-      : denyDecision('Git workflow rule: only git remote / git remote -v listing is allowed; changing remotes is forbidden.');
+    if (isReadOnlyRemote(args)) return allowDecision();
+    if (args[0]?.toLowerCase() === 'add') return evaluateRemoteAdd(invocation, context);
+    return denyDecision(
+      'Git workflow rule: only git remote / git remote -v listing and an explicitly authorized '
+      + 'git remote add <name> <url> are allowed; other remote changes are forbidden.',
+    );
   }
   if (subcommand === 'stash') {
     return args[0]?.toLowerCase() === 'list'
@@ -286,6 +358,8 @@ export function evaluateGitInvocation(invocation, context) {
       + 'Do not stage files on the user\'s behalf; ask the user to stage them with git add.',
     );
   }
+  if (subcommand === 'init') return evaluateInit(invocation, context);
+  if (subcommand === 'fetch') return evaluateFetch(invocation, context);
   if (subcommand === 'switch') return evaluateSwitch(invocation, context);
   if (subcommand === 'commit') return evaluateCommit(invocation, context);
   if (subcommand === 'push') return evaluatePush(invocation, context);
@@ -297,7 +371,7 @@ export function evaluateGitInvocation(invocation, context) {
   }
   return denyDecision(
     `Git workflow rule: git ${subcommand || '(unknown)'} is not permitted. `
-    + 'Only status, diff, log, show, rev-parse, branch/remote/stash listing, plus explicitly authorized guarded git switch/commit/push are allowed; '
+    + 'Only the documented read-only commands plus explicitly authorized guarded git init, remote add, fetch, switch, commit, and push are allowed; '
     + 'all other git write subcommands are forbidden.',
   );
 }
