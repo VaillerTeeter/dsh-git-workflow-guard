@@ -1,0 +1,81 @@
+{
+  "$schema": "https://raw.githubusercontent.com/streetsidesoftware/cspell/main/packages/cspell-types/cspell.schema.json",
+  "version": "0.2",
+  "language": "en",
+
+  "words": [],
+
+  "flagWords": [
+    "hte",
+    "teh",
+    "recieve",
+    "occured",
+    "doesnt",
+    "cant",
+    "dont",
+    "couldnt",
+    "shouldnt",
+    "wont",
+    "wouldnt",
+    "isnt",
+    "wasnt",
+    "werent",
+    "arent",
+    "havent",
+    "hasnt",
+    "hadnt",
+    "neednt"
+  ],
+
+  "dictionaries": [
+    "en_US",
+    "companies",
+    "softwareTerms",
+    "misc",
+    "filetypes",
+    "typescript",
+    "node",
+    "npm",
+    "bash",
+    "git",
+    "markdown"
+  ],
+
+  "ignorePaths": [
+    "node_modules",
+    ".git/**",
+    "dist",
+    "build",
+    "coverage",
+    "*.min.js",
+    "*.min.css",
+    "yarn.lock",
+    "package-lock.json",
+    "pnpm-lock.yaml",
+    "*.lock",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+
+  "overrides": [
+    {
+      "filename": "**/*.{js,mjs}",
+      "dictionaries": ["typescript", "node", "npm"]
+    },
+    {
+      "filename": "**/*.{md,mdx}",
+      "words": [],
+      "flagWords": []
+    },
+    {
+      "filename": "**/README.md",
+      "flagWords": []
+    }
+  ],
+
+  "enableGlobDot": true,
+  "useGitignore": true,
+  "reportUnknownWords": true,
+  "maxNumberOfProblems": 50,
+  "minWordLength": 4
+}

@@ -1,0 +1,7 @@
+# Trivy ignore file — git-workflow-guard
+#
+# No vulnerabilities are ignored yet.
+# Only add an entry when it is a confirmed false positive or has no fix:
+#   CVE-YYYY-XXXXX  YYYY-MM-DD  short reason
+#   GHSA-xxxx-xxxx-xxxx  YYYY-MM-DD  short reason
+# Prefer an expiry date so temporary exceptions are reviewed again.
