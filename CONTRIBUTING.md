@@ -52,17 +52,23 @@ gh pr create --title "标题" --body-file tmp/pr-<number>-body.md --base master
 
 ## Commit 消息规范
 
-使用 [Conventional Commits](https://www.conventionalcommits.org/) 规范：
+使用 [Conventional Commits](https://www.conventionalcommits.org/) 规范，CI 的 Commitlint 允许以下类型：
 
-| 前缀 | 用途 |
-| --- | --- |
-| `feat:` | 新功能 |
-| `fix:` | Bug 修复 |
-| `docs:` | 文档变更 |
-| `chore:` | 构建/工具/配置等杂项 |
+| 前缀        | 用途                           |
+| ----------- | ------------------------------ |
+| `feat:`     | 新功能                         |
+| `fix:`      | Bug 修复                       |
+| `docs:`     | 文档变更                       |
+| `style:`    | 代码格式调整（不影响逻辑）     |
 | `refactor:` | 重构（不新增功能，不修复 Bug） |
-| `style:` | 代码格式调整（不影响逻辑） |
-| `test:` | 添加或修改测试 |
+| `perf:`     | 性能优化                       |
+| `test:`     | 添加或修改测试                 |
+| `build:`    | 构建流程或依赖变更             |
+| `ci:`       | 持续集成配置与脚本变更         |
+| `chore:`    | 构建/工具/配置等杂项           |
+| `revert:`   | 回退提交                       |
+| `security:` | 安全相关修复或加固             |
+| `deps:`     | 依赖更新                       |
 
 示例：`feat(policy): tighten push refspec validation`
 

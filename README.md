@@ -4,6 +4,12 @@
 
 插件本身是纯 Host 模块：不修改仓库、不安装 Git 钩子、不主动访问网络。
 
+## 安装与更新
+
+在 DSH 桌面端打开 **插件**，点击 **添加插件**，在输入框中填写 `dsh-git-workflow-guard` 并安装；完成后点击 **立即启用**。
+
+插件通过 npm 发布。后续发布新版本后，在 **插件** 页面打开本插件，通过 **版本** 区块中的 **更新** 按钮手动更新；不会自动升级。
+
 ## 它做什么
 
 1. **全局规则注入**：通过 `ctx.systemPrompt.section()` 注入一段精简的 Git 工作流规则，所有项目、会话和子代理共享同一套规则。
@@ -146,6 +152,12 @@ npm test
 ## CI 检查说明
 
 > 详细的 CI 检查规则文档已独立维护，请参阅 [ci-checks.md](.github/docs/ci/ci-checks.md)。
+
+## 发布
+
+更新 `package.json` 的 `version` 后推送对应 tag（使用 `vX.Y.Z` 格式）；`Publish npm` 工作流会校验 tag 与版本一致，运行测试后使用 GitHub Actions 的 `NPM_TOKEN` secret 发布带 provenance 的包。
+
+首次和后续发布都只通过推送 `v*` tag 触发该工作流；不要从本地手动执行 `npm publish`。
 
 ## 相关链接
 

@@ -21,8 +21,8 @@ example collection and has no browser client.
 - `src/host/` contains prompt injection, authorization classification, shell
   parsing, Git/gh policies, Git state checks, MCP policy, and allow/deny/ask
   decisions.
-- There is no `lib/client.js`, no `scripts/` build step, and no runtime or
-  development npm dependency.
+- There is no `lib/client.js` and no `scripts/` build step; runtime uses only
+  Node built-ins, while `devDependencies` hold the lint and check toolchain.
 - `test/` uses Node's built-in `node:test`; `npm test` runs the suite directly.
 
 ## Key Rules
@@ -72,12 +72,12 @@ dsh-git-workflow-guard/
 ├─ CONTRIBUTING.md  # Contribution guide covering local development, branch/commit flow, and PR requirements.
 ├─ cordis.patch.yml  # DSH bundle load declaration for this plugin.
 ├─ LICENSE  # GNU General Public License v3 legal text.
-├─ package-lock.json  # Minimal npm lockfile for the dependency-free package.
-├─ package.json  # npm/DSH manifest for the pure-Host bundle: Host entry export and test script only, with no dependencies.
+├─ package-lock.json  # npm lockfile for the development and lint toolchain.
+├─ package.json  # npm/DSH manifest for the pure-Host bundle: exports, test script, lint tooling devDependencies, and bundle metadata.
 ├─ README.md  # Primary Chinese documentation; it is the functional source of truth.
 ├─ SECURITY.md  # Security policy and vulnerability reporting guidance.
 ├─ .github/
-│  ├─ dependabot.yml  # Dependabot update config for GitHub Actions only; the plugin has no npm dependencies.
+│  ├─ dependabot.yml  # Dependabot update config for npm, pip, and GitHub Actions.
 │  ├─ PULL_REQUEST_TEMPLATE.md  # Pull request description template.
 │  ├─ docs/
 │  │  └─ ci/
@@ -89,7 +89,8 @@ dsh-git-workflow-guard/
 │  │  ├─ feature_request_en.md  # English feature request issue template.
 │  │  └─ feature_request_zh.md  # Chinese feature request issue template.
 │  └─ workflows/
-│     └─ lint.yml  # GitHub Actions lint workflow: 17 checks plus the all-checks summary gate.
+│     ├─ lint.yml  # GitHub Actions lint workflow: 17 checks plus the all-checks summary gate.
+│     └─ publish.yml  # GitHub Actions npm publish workflow triggered by v* tags using NPM_TOKEN.
 ├─ .lintrc/
 │  ├─ data-formats/
 │  │  └─ yaml/
@@ -102,7 +103,7 @@ dsh-git-workflow-guard/
 │  │  ├─ biome.json  # Strict Biome lint/format configuration and ignore rules.
 │  │  ├─ knip.json  # Knip configuration for unused files, dependencies, exports, and dead code.
 │  │  ├─ javascript/
-│  │  │  └─ .eslintrc-js.json  # Strict ESLint configuration for JavaScript sources and tests.
+│  │  │  └─ eslint.config.js  # Strict ESLint 10 flat configuration for JavaScript sources and tests.
 │  │  └─ prettier/
 │  │     └─ .prettierrc  # Prettier formatting configuration shared by JS, JSON, Markdown, and YAML.
 │  ├─ general/

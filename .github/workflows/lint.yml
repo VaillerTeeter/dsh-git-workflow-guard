@@ -71,20 +71,9 @@ jobs:
             echo "No JavaScript files found."
           fi
 
-      - name: Install JavaScript lint tools
+      - name: Install dependencies
         if: steps.check-js.outputs.found == 'true'
-        run: |
-          npm init -y
-          npm install --save-dev \
-            eslint@8 \
-            eslint-plugin-import@2 \
-            eslint-plugin-unicorn@52 \
-            eslint-plugin-sonarjs@0.25 \
-            eslint-plugin-security@2 \
-            eslint-plugin-promise@6 \
-            eslint-plugin-n@17 \
-            eslint-plugin-jsdoc@48 \
-            prettier@3
+        run: npm ci
 
       - name: Prettier (format check)
         if: steps.check-js.outputs.found == 'true'
@@ -93,7 +82,7 @@ jobs:
             \( -name "*.js" -o -name "*.jsx" -o -name "*.mjs" -o -name "*.cjs" \) \
             ! -path "./.github/*" ! -path "./.lintrc/*" ! -path "./.git/*" ! -path "./node_modules/*" ! -path "./coverage/*" ! -path "./test/.tmp-*" 2>/dev/null)
           if [ ${#JS_FMT_FILES[@]} -gt 0 ]; then
-            npx prettier --config .lintrc/frontend/prettier/.prettierrc \
+            npx --no-install prettier --config .lintrc/frontend/prettier/.prettierrc \
               --check "${JS_FMT_FILES[@]}"
           fi
 
@@ -103,7 +92,7 @@ jobs:
           mapfile -t JS_FILES < <(find . \
             \( -name "*.js" -o -name "*.jsx" -o -name "*.mjs" -o -name "*.cjs" \) \
             ! -path "./.github/*" ! -path "./.lintrc/*" ! -path "./.git/*" ! -path "./node_modules/*" ! -path "./coverage/*" ! -path "./test/.tmp-*" 2>/dev/null)
-          npx eslint --max-warnings 0 --config .lintrc/frontend/javascript/.eslintrc-js.json "${JS_FILES[@]}"
+          npx --no-install eslint --max-warnings 0 --config .lintrc/frontend/javascript/eslint.config.js "${JS_FILES[@]}"
 
   json-lint:
     name: JSON Lint
@@ -131,9 +120,9 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install jsonlint + prettier
+      - name: Install dependencies
         if: steps.check-json.outputs.found == 'true'
-        run: npm install -g @prantlf/jsonlint@16.0.0 prettier@3.4.2
+        run: npm ci
 
       - name: jsonlint (syntax check)
         if: steps.check-json.outputs.found == 'true'
@@ -142,7 +131,7 @@ jobs:
             ! -path "./.github/*" ! -path "./.lintrc/*" ! -path "./.vscode/*" ! -path "./node_modules/*" ! -path "./.git/*" 2>/dev/null)
           FAILED=0
           for f in "${JSON_FILES[@]}"; do
-            jsonlint --quiet "$f" || { echo "FAIL: $f"; FAILED=1; }
+            npx --no-install jsonlint --quiet "$f" || { echo "FAIL: $f"; FAILED=1; }
           done
           [ "$FAILED" -eq 0 ] || exit 1
           echo "JSON syntax check passed."
@@ -152,7 +141,7 @@ jobs:
         run: |
           mapfile -t JSON_FILES < <(find . -name "*.json" \
             ! -path "./.github/*" ! -path "./.lintrc/*" ! -path "./.vscode/*" ! -path "./node_modules/*" ! -path "./.git/*" 2>/dev/null)
-          prettier --config .lintrc/frontend/prettier/.prettierrc --check "${JSON_FILES[@]}"
+          npx --no-install prettier --config .lintrc/frontend/prettier/.prettierrc --check "${JSON_FILES[@]}"
 
   github-actions-lint:
     name: GitHub Actions Lint
@@ -225,7 +214,7 @@ jobs:
       - name: Install Semgrep
         run: |
           pip install --upgrade pip
-          pip install semgrep
+          pip install -r requirements.txt
 
       - name: Run Semgrep SAST
         run: |
@@ -274,10 +263,14 @@ jobs:
         with:
           node-version: "lts/*"
 
+      - name: Install dependencies
+        run: npm ci
+
       - name: Check Node.js licenses
         run: |
           if [ -f "package.json" ]; then
-            npx license-checker \
+            npx --no-install license-checker \
+              --production \
               --onlyAllow \
               "MIT;Apache-2.0;BSD-2-Clause;BSD-3-Clause;ISC;CC0-1.0;Unlicense;0BSD" \
               --excludePrivatePackages
@@ -300,18 +293,19 @@ jobs:
             echo "found=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Install editorconfig-checker
+      - name: Set up Node.js
         if: steps.check.outputs.found == 'true'
-        run: |
-          EC_VER="3.0.3"
-          curl -fsSL \
-            "https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v${EC_VER}/ec-linux-amd64.tar.gz" \
-            | tar xz -C /usr/local/bin --strip-components=1
-          mv /usr/local/bin/ec-linux-amd64 /usr/local/bin/ec
+        uses: actions/setup-node@v6
+        with:
+          node-version: "lts/*"
+
+      - name: Install dependencies
+        if: steps.check.outputs.found == 'true'
+        run: npm ci
 
       - name: Run editorconfig-checker
         if: steps.check.outputs.found == 'true'
-        run: ec
+        run: npx --no-install editorconfig-checker
 
   biome-lint:
     name: Biome (JS/TS Unified Linter)
@@ -332,14 +326,14 @@ jobs:
         with:
           node-version: "lts/*"
 
-      - name: Install biome
+      - name: Install dependencies
         if: steps.check.outputs.count != '0'
-        run: npm install -g @biomejs/biome@1.9.4
+        run: npm ci
 
       - name: Run biome check
         if: steps.check.outputs.count != '0'
         run: |
-          biome check \
+          npx --no-install biome check \
             --config-path .lintrc/frontend/biome.json \
             --diagnostic-level=warn \
             .
@@ -395,12 +389,8 @@ jobs:
         with:
           node-version: "lts/*"
 
-      - name: Install commitlint
-        run: |
-          npm install \
-            @commitlint/cli@19.6.0 \
-            @commitlint/config-conventional@19.6.0 \
-            conventional-changelog-conventionalcommits@8.0.0
+      - name: Install dependencies
+        run: npm ci
 
       - name: Lint commits
         run: |
@@ -414,12 +404,17 @@ jobs:
           fi
           for sha in "${shas[@]}"; do
             subject=$(git log -1 --format=%s "$sha")
+            author=$(git log -1 --format=%an "$sha")
+            if [[ "$author" == "dependabot[bot]" ]]; then
+              echo "Skipping Commitlint for Dependabot-generated commit ${sha} : ${subject}"
+              continue
+            fi
             echo "--- Linting commit ${sha} : ${subject} ---"
             # Strip any leading UTF-8 BOM (EF BB BF) before linting so that
             # commits authored with Windows tooling do not fail header rules.
             msg=$(git log -1 --format=%B "$sha" | sed '1s/^\xEF\xBB\xBF//')
             if ! printf '%s\n' "$msg" \
-                | npx commitlint \
+                | npx --no-install commitlint \
                     --config .lintrc/git/.commitlintrc.cjs \
                     --verbose; then
               echo "commitlint FAILED for commit ${sha} : ${subject}"
@@ -461,14 +456,10 @@ jobs:
             npm ci
           fi
 
-      - name: Install knip
-        if: steps.check.outputs.found == 'true'
-        run: npm install -g knip@5.38.0
-
       - name: Run knip
         if: steps.check.outputs.found == 'true'
         run: |
-          knip \
+          npx --no-install knip \
             --config .lintrc/frontend/knip.json \
             --no-progress
 
@@ -483,12 +474,12 @@ jobs:
         with:
           node-version: "lts/*"
 
-      - name: Install cspell
-        run: npm install -g cspell@8.17.1
+      - name: Install dependencies
+        run: npm ci
 
       - name: Run cspell
         run: |
-          cspell lint \
+          npx --no-install cspell lint \
             --config .lintrc/general/cspell.json \
             --no-progress \
             --no-summary \
@@ -518,7 +509,7 @@ jobs:
 
       - name: Install yamllint
         if: steps.check.outputs.count != '0'
-        run: pip install yamllint==1.35.1
+        run: pip install -r requirements-dev.txt
 
       - name: Run yamllint (strict)
         if: steps.check.outputs.count != '0'
@@ -536,15 +527,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install ls-lint
-        run: |
-          LS_LINT_VER="2.3.1"
-          curl -sL "https://github.com/loeffel-io/ls-lint/releases/download/v${LS_LINT_VER}/ls-lint-linux-amd64" \
-            -o /usr/local/bin/ls-lint && chmod +x /usr/local/bin/ls-lint
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "lts/*"
+
+      - name: Install dependencies
+        run: npm ci
 
       - name: Run ls-lint
         run: |
-          ls-lint \
+          npx --no-install ls-lint \
             --config .lintrc/general/.ls-lint.yml
 
   # ============================================================
