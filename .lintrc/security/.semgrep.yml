@@ -11,10 +11,10 @@
 rules:
   - id: no-hardcoded-admin-bypass-js
     pattern-either:
-      - pattern: if ($USER == "admin")
-      - pattern: if ($ROLE == "admin")
-      - pattern: if ($USER === "admin")
-      - pattern: if ($ROLE === "admin")
+      - pattern: if ($USER == "admin") { ... }
+      - pattern: if ($ROLE == "admin") { ... }
+      - pattern: if ($USER === "admin") { ... }
+      - pattern: if ($ROLE === "admin") { ... }
     message: "Hardcoded role check detected. Use RBAC/ABAC via authorization middleware."
     languages: [javascript, typescript]
     severity: ERROR
@@ -69,9 +69,17 @@ rules:
       - pattern: random.shuffle(...)
       - pattern: random.sample(...)
       - pattern: Math.random()
-      - pattern: new Random()
     message: "Use cryptographically secure random generators (secrets/crypto.getRandomValues/SecureRandom)."
     languages: [python, javascript, typescript, java]
+    severity: ERROR
+    metadata:
+      cwe: "CWE-338: Use of Cryptographically Weak Pseudo-Random Number Generator"
+      owasp: "A02:2021 - Cryptographic Failures"
+
+  - id: insecure-random-java
+    pattern: new Random()
+    message: "Use cryptographically secure random generators (secrets/crypto.getRandomValues/SecureRandom)."
+    languages: [java]
     severity: ERROR
     metadata:
       cwe: "CWE-338: Use of Cryptographically Weak Pseudo-Random Number Generator"
@@ -107,12 +115,21 @@ rules:
   - id: no-os-command-injection
     pattern-either:
       - pattern: os.system($USER_INPUT)
-      - pattern: subprocess.call($USER_INPUT, shell=True)
-      - pattern: subprocess.run($USER_INPUT, shell=True)
       - pattern: exec($USER_INPUT)
       - pattern: Runtime.getRuntime().exec($USER_INPUT)
     message: "Possible OS command injection. Avoid shell=True and validate all user input."
     languages: [python, java, javascript, typescript]
+    severity: ERROR
+    metadata:
+      cwe: "CWE-78: OS Command Injection"
+      owasp: "A03:2021 - Injection"
+
+  - id: no-os-command-injection-python
+    pattern-either:
+      - pattern: subprocess.call($USER_INPUT, shell=True)
+      - pattern: subprocess.run($USER_INPUT, shell=True)
+    message: "Possible OS command injection. Avoid shell=True and validate all user input."
+    languages: [python]
     severity: ERROR
     metadata:
       cwe: "CWE-78: OS Command Injection"
@@ -141,7 +158,7 @@ rules:
 
   - id: insecure-cors-wildcard
     pattern-either:
-      - pattern: Access-Control-Allow-Origin = "*"
+      - pattern: '{"Access-Control-Allow-Origin": "*"}'
       - pattern: 'cors({ origin: "*" })'
       - pattern: CORS(app, origins="*")
     message: "Wildcard CORS policy exposes APIs to any origin. Specify allowed origins explicitly."

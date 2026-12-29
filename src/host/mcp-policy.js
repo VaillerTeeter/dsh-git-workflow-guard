@@ -160,7 +160,7 @@ Validate the structured create_pull_request arguments required by policy.
  * @param args
  */
 // eslint-disable-next-line complexity -- structured argument validation with distinct error messages
-export function createPullRequestProblem(args) {
+function createPullRequestProblem(args) {
   if (args === null || typeof args !== 'object' || Array.isArray(args)) {
     return 'create_pull_request arguments must be an object.';
   }

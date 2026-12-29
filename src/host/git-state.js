@@ -7,7 +7,7 @@ import path from 'node:path';
   caller's working directory or a validated .git pointer, and read-only Git probes intentionally
   invoke the CLI resolved from PATH. */
 
-export const FEATURE_BRANCH_PATTERN =
+const FEATURE_BRANCH_PATTERN =
   /^(?:feat|fix|chore)\/[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;
 
 export function isFeatureBranch(branch) {
@@ -32,7 +32,7 @@ whose `.git` entry is a `gitdir:` pointer file.
  * @param startDir
  */
 // eslint-disable-next-line complexity, sonarjs/cognitive-complexity -- walks ancestor directories safely
-export function findGitDirectory(startDir) {
+function findGitDirectory(startDir) {
   let current;
   try {
     current = path.resolve(startDir);
@@ -74,7 +74,7 @@ export function findGitDirectory(startDir) {
 Read the current branch from HEAD without invoking Git.
  * @param gitDir
  */
-export function readCurrentBranch(gitDir) {
+function readCurrentBranch(gitDir) {
   try {
     const head = readFileSync(path.join(gitDir, 'HEAD'), 'utf8').trim();
     const match = /^ref:\s*refs\/heads\/(.+)$/u.exec(head);
@@ -89,7 +89,7 @@ Read-only check through Git itself. Uses ignored stdio (no pipes) so it also
 works under restricted Windows sandboxes. Exit 1 means staged changes exist.
  * @param cwd
  */
-export function defaultHasStagedChanges(cwd) {
+function defaultHasStagedChanges(cwd) {
   const result = spawnSync('git', ['diff', '--cached', '--quiet'], {
     cwd,
     stdio: 'ignore',
@@ -117,7 +117,7 @@ files are ignored because Git leaves them alone during a rebase. Both checks
 use ignored stdio for the same sandbox compatibility as staging detection.
  * @param cwd
  */
-export function defaultHasUncommittedChanges(cwd) {
+function defaultHasUncommittedChanges(cwd) {
   const unstaged = spawnSync('git', ['diff', '--quiet'], {
     cwd,
     stdio: 'ignore',
@@ -157,7 +157,7 @@ an unborn HEAD (exit 1); this is the only case where the first commit may
 land on the initial default branch instead of a feature branch.
  * @param cwd
  */
-export function defaultHasCommits(cwd) {
+function defaultHasCommits(cwd) {
   const result = spawnSync('git', ['rev-parse', '--verify', '--quiet', 'HEAD'], {
     cwd,
     stdio: 'ignore',

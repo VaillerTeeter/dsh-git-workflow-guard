@@ -13,7 +13,7 @@ export function denyDecision(reason) {
   return { kind: 'deny', reason, info: { ...POLICY_ERROR } };
 }
 
-export function askDecision(labelEn, labelZh) {
+function askDecision(labelEn, labelZh) {
   return {
     kind: 'ask',
     reason: `dsh-git-workflow-guard: the latest user message is ambiguous about authorization for ${labelEn}.`,

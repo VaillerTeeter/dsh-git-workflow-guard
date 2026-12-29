@@ -48,7 +48,7 @@ governed; every other command is left to the normal tool pipeline.
  * @param options
  */
 // eslint-disable-next-line complexity, sonarjs/cognitive-complexity -- sequential shell policy dispatcher
-export function evaluateShellCommand(text, options) {
+function evaluateShellCommand(text, options) {
   const { auth, baseCwd = process.cwd(), terminal = false, inspectRepository } = options;
   let cwd = path.resolve(baseCwd);
   const asks = [];

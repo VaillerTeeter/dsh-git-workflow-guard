@@ -218,6 +218,7 @@ jobs:
 
       - name: Run Semgrep SAST
         run: |
+          # Allow Dependabot-managed Action tags such as actions/checkout@v7.
           semgrep \
             --config .lintrc/security/.semgrep.yml \
             --config p/owasp-top-ten \
@@ -226,6 +227,7 @@ jobs:
             --config p/r2c-security-audit \
             --config p/jwt \
             --config p/xss \
+            --exclude-rule yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag \
             --error \
             --exclude ".lintrc/" \
             --exclude "node_modules/" \
@@ -241,16 +243,15 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Run Trivy filesystem scan
-        run: |
-          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
-            | sh -s -- -b /usr/local/bin
-          trivy fs \
-            --ignore-unfixed \
-            --vuln-type library \
-            --severity CRITICAL,HIGH,MEDIUM \
-            --ignorefile .lintrc/security/.trivyignore \
-            --exit-code 1 \
-            .
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          ignore-unfixed: true
+          vuln-type: "library"
+          severity: "CRITICAL,HIGH,MEDIUM"
+          trivyignores: ".lintrc/security/.trivyignore"
+          exit-code: "1"
 
   license-check:
     name: License Compliance Check
@@ -293,19 +294,13 @@ jobs:
             echo "found=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Set up Node.js
+      - name: Set up editorconfig-checker
         if: steps.check.outputs.found == 'true'
-        uses: actions/setup-node@v6
-        with:
-          node-version: "lts/*"
-
-      - name: Install dependencies
-        if: steps.check.outputs.found == 'true'
-        run: npm ci
+        uses: editorconfig-checker/action-editorconfig-checker@v3.0.0
 
       - name: Run editorconfig-checker
         if: steps.check.outputs.found == 'true'
-        run: npx --no-install editorconfig-checker
+        run: editorconfig-checker
 
   biome-lint:
     name: Biome (JS/TS Unified Linter)

@@ -163,7 +163,7 @@ effective working directory after applying any leading `-C <path>` options.
  * @param baseCwd
  */
 // eslint-disable-next-line max-lines-per-function, complexity, sonarjs/cognitive-complexity -- Git global-option grammar parser
-export function parseGitInvocation(invocation, tokens, baseCwd) {
+function parseGitInvocation(invocation, tokens, baseCwd) {
   if (invocation.executable !== 'git') {
     return null;
   }
@@ -256,7 +256,7 @@ Recognize `gh ...`; the caller decides which subcommands are read-only.
  * @param tokens
  */
 // eslint-disable-next-line complexity -- explicit gh global-option and subcommand parser
-export function parseGhInvocation(invocation, tokens) {
+function parseGhInvocation(invocation, tokens) {
   if (invocation.executable !== 'gh') {
     return null;
   }

@@ -86,7 +86,7 @@ or pathspec arguments). A message supplied through -m/-F is still fine.
  * @param args
  */
 // eslint-disable-next-line complexity, sonarjs/cognitive-complexity -- explicit commit argv grammar
-export function commitArgumentsProblem(args) {
+function commitArgumentsProblem(args) {
   let isSkipNext = false;
   for (let index = 0; index < args.length; index += 1) {
     if (isSkipNext) {
@@ -152,7 +152,7 @@ Inspect push arguments for force/destructive flags and protected refs.
 @returns {string | null} a denial reason, or null when no forbidden form is present.
  */
 // eslint-disable-next-line complexity, sonarjs/cognitive-complexity -- explicit push argv grammar
-export function pushArgumentsProblem(args) {
+function pushArgumentsProblem(args) {
   let isSkipNext = false;
   for (let index = 0; index < args.length; index += 1) {
     if (isSkipNext) {

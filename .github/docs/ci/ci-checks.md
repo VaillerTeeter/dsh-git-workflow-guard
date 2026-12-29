@@ -72,7 +72,7 @@
 
 ## EditorConfig Lint
 
-使用 `editorconfig-checker v3.0.3` 对仓库执行 [.editorconfig](../../../.editorconfig) 检查，工作流在 `.editorconfig` 不存在时跳过。
+使用官方 `editorconfig-checker/action-editorconfig-checker@v3.0.0` 安装检查器，再运行 `editorconfig-checker` 对仓库执行 [.editorconfig](../../../.editorconfig) 检查，工作流在 `.editorconfig` 不存在时跳过。Action 版本由 Dependabot 的 `github-actions` 生态更新，安装时使用默认的 `github.token` 访问 GitHub API，避免匿名限额。
 
 ## GitHub Actions Lint
 
@@ -93,16 +93,16 @@
 
 ### SAST（Semgrep）
 
-- 环境：Python 3.12，安装最新版 Semgrep
-- 配置：[.semgrep.yml](../../../.lintrc/security/.semgrep.yml)，包含 15 条 JavaScript/TypeScript 专项规则
+- 环境：Python 3.12，通过 `requirements.txt` 安装固定版本的 Semgrep（当前 `1.190.0`）；依赖版本由 Dependabot 的 `pip` 生态更新
+- 配置：[.semgrep.yml](../../../.lintrc/security/.semgrep.yml)，包含 17 条自定义规则（以 JavaScript/TypeScript 为主，部分同时覆盖 Python、Java、Go、Ruby 等语言）
 - 同时启用社区规则集：`p/owasp-top-ten`、`p/secrets`、`p/security-audit`、`p/r2c-security-audit`、`p/jwt`、`p/xss`
 - 排除：`.lintrc/`、`node_modules/`、`dist/`、`*.lock`、`*.sum`
-- 使用 `--error`：发现任何匹配即失败，不忽略退出码
+- 使用 `--exclude-rule yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag` 显式放行由 Dependabot 管理的 Action tag（如 `actions/checkout@v7`），该规则之外仍按 `--error` 运行：发现匹配即失败，不忽略退出码
 
 ### Dependency Vulnerability Scan（Trivy）
 
-- 通过官方安装脚本安装最新版 Trivy
-- 扫描命令：`trivy fs --ignore-unfixed --vuln-type library --severity CRITICAL,HIGH,MEDIUM --ignorefile .lintrc/security/.trivyignore --exit-code 1 .`
+- 使用 `aquasecurity/trivy-action@v0.36.0`，不再通过 `curl | sh` 安装
+- 等价扫描命令：`trivy fs --ignore-unfixed --vuln-type library --severity CRITICAL,HIGH,MEDIUM --ignorefile .lintrc/security/.trivyignore --exit-code 1 .`
 - 覆盖依赖库的中危、高危和严重漏洞；只忽略没有可用修复的条目
 - [.trivyignore](../../../.lintrc/security/.trivyignore) 当前没有任何生效的忽略项
 
