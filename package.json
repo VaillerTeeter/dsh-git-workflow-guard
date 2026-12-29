@@ -52,7 +52,7 @@
     "@commitlint/config-conventional": "^19.6.0",
     "@eslint/js": "^10.0.1",
     "@ls-lint/ls-lint": "^2.3.2",
-    "@prantlf/jsonlint": "^16.1.0",
+    "@prantlf/jsonlint": "^17.0.1",
     "conventional-changelog-conventionalcommits": "^10.4.3",
     "cspell": "^8.17.1",
     "eslint": "^10.17.0",
