@@ -1,0 +1,2 @@
+# Python SAST scanner used by the lint workflow (Dependabot pip ecosystem).
+semgrep==1.190.0

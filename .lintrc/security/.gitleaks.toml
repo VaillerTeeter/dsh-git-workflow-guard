@@ -1,0 +1,31 @@
+title = "gitleaks config — git-workflow-guard"
+
+[extend]
+# Use the default gitleaks ruleset as base
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+description = "Generic API Key Pattern"
+regex = '''(?i)(api[_-]?key|apikey|api[_-]?token)\s*[:=]\s*['"]?[0-9a-zA-Z\-_.]{20,}'''
+tags = ["api-key", "generic"]
+severity = "HIGH"
+
+[[rules]]
+id = "generic-secret"
+description = "Generic Secret Pattern"
+regex = '''(?i)(secret|passwd|password)\s*[:=]\s*['"][^'"]{8,}['"]'''
+tags = ["secret", "generic"]
+severity = "HIGH"
+
+[allowlist]
+description = "Narrow allowlist: gitleaks config, npm lockfile, and the plugin icon only"
+paths = [
+  '''.lintrc/security/\.gitleaks\.toml''',
+  '''package-lock\.json''',
+  '''assets/icon\.svg''',
+]
+regexes = [
+  # GitHub Actions secret references (not actual secrets)
+  '''\$\{\{\s*secrets\.[A-Z_]+\s*\}\}''',
+]
