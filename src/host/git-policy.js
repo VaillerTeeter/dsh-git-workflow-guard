@@ -5,9 +5,10 @@ import {
   isProtectedBranch,
 } from './git-state.js';
 
-/* eslint-disable max-depth, max-lines, security/detect-object-injection,
-  security/detect-possible-timing-attacks -- this audited module holds the cohesive Git
-  grammar, bounded argv loops, and policy token comparisons rather than secret comparisons. */
+/* eslint-disable complexity, max-depth, max-lines, max-lines-per-function,
+  security/detect-object-injection, security/detect-possible-timing-attacks,
+  sonarjs/cognitive-complexity -- this audited module holds the cohesive Git grammar, bounded argv
+  loops, and policy token comparisons rather than secret comparisons. */
 
 const READ_ONLY_SUBCOMMANDS = new Set(['status', 'diff', 'log', 'show', 'rev-parse']);
 const COMMIT_BANNED_LONG_OPTIONS = new Set(['--all', '--include', '--only']);
@@ -85,7 +86,7 @@ Reject forms of git commit that bypass the user's index (all/include/only
 or pathspec arguments). A message supplied through -m/-F is still fine.
  * @param args
  */
-// eslint-disable-next-line complexity, sonarjs/cognitive-complexity -- explicit commit argv grammar
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: explicit commit argv grammar
 function commitArgumentsProblem(args) {
   let isSkipNext = false;
   for (let index = 0; index < args.length; index += 1) {
@@ -151,7 +152,7 @@ Inspect push arguments for force/destructive flags and protected refs.
  * @param args
 @returns {string | null} a denial reason, or null when no forbidden form is present.
  */
-// eslint-disable-next-line complexity, sonarjs/cognitive-complexity -- explicit push argv grammar
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: explicit push argv grammar
 function pushArgumentsProblem(args) {
   let isSkipNext = false;
   for (let index = 0; index < args.length; index += 1) {
@@ -212,7 +213,7 @@ function pushArgumentsProblem(args) {
   return null;
 }
 
-// eslint-disable-next-line complexity, sonarjs/cognitive-complexity -- explicit git switch argv grammar
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: explicit git switch argv grammar
 function parseSwitchArgs(args) {
   let isCreate = false;
   let target = null;
@@ -291,9 +292,7 @@ function evaluateSwitch(invocation, context) {
   return baselineTarget || isFeatureBranch(parsed.target)
     ? allowDecision()
     : denyDecision(
-        `Git workflow rule: guarded git switch may only create or check out feature branches named ` +
-          `feat/<description>, fix/<description>, or chore/<description>, or switch to main/master as a baseline branch; ` +
-          `"${parsed.target}" does not match. Creating master/main via switch is forbidden.`,
+        `Git workflow rule: guarded git switch may only create or check out feature branches named feat/<description>, fix/<description>, or chore/<description>, or switch to main/master as a baseline branch; "${parsed.target}" does not match. Creating master/main via switch is forbidden.`,
       );
 }
 
@@ -339,9 +338,7 @@ function evaluateBranchRename(invocation, context) {
   }
   if (!isFeatureBranch(parsed.target)) {
     return denyDecision(
-      `Git workflow rule: guarded git branch -m may only rename the current local branch to a feature branch named ` +
-        `feat/<description>, fix/<description>, or chore/<description>; "${parsed.target}" does not match. ` +
-        'Force rename -M, renaming another branch, branch deletion, and other branch writes remain forbidden.',
+      `Git workflow rule: guarded git branch -m may only rename the current local branch to a feature branch named feat/<description>, fix/<description>, or chore/<description>; "${parsed.target}" does not match. Force rename -M, renaming another branch, branch deletion, and other branch writes remain forbidden.`,
     );
   }
   return allowDecision();
@@ -406,7 +403,7 @@ function inspectCleanFeature(invocation, context, purpose, shouldRequireClean = 
   return { repository };
 }
 
-// eslint-disable-next-line complexity -- validates allowed commit-tree plumbing shapes
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: validates allowed commit-tree plumbing shapes
 function evaluateCommitTree(invocation, context) {
   if (context.terminal) {
     return denyDecision(TERMINAL_WRITE_MESSAGE);
@@ -452,7 +449,7 @@ function evaluateCommitTree(invocation, context) {
       );
 }
 
-// eslint-disable-next-line complexity, max-lines-per-function -- validates compare-and-swap update-ref shapes
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: validates compare-and-swap update-ref shapes
 function evaluateUpdateRef(invocation, context) {
   if (context.terminal) {
     return denyDecision(TERMINAL_WRITE_MESSAGE);
@@ -518,7 +515,7 @@ function evaluateUpdateRef(invocation, context) {
   return allowDecision();
 }
 
-// eslint-disable-next-line complexity, sonarjs/cognitive-complexity -- explicit git init argv grammar
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: explicit git init argv grammar
 function initArgumentsProblem(args) {
   let positional = 0;
   for (let index = 0; index < args.length; index += 1) {
@@ -631,7 +628,6 @@ function evaluateFetch(invocation, context) {
       );
 }
 
-// eslint-disable-next-line complexity -- ordered authorization and repository-state checks
 function evaluateCommit(invocation, context) {
   if (context.terminal) {
     return denyDecision(TERMINAL_WRITE_MESSAGE);
@@ -670,11 +666,9 @@ function evaluateCommit(invocation, context) {
     );
   }
   const isInitialCommit = repository.hasCommits === false;
-  if (!isInitialCommit && !isFeatureBranch(repository.branch)) {
+  if (!(isInitialCommit || isFeatureBranch(repository.branch))) {
     return denyDecision(
-      `Git workflow rule: commits must be on a feature branch named feat/<description>, fix/<description>, or chore/<description>; ` +
-        `the current branch is "${repository.branch}". Create/switch to a feature branch first (with explicit authorization). ` +
-        'Never commit directly to master/main.',
+      `Git workflow rule: commits must be on a feature branch named feat/<description>, fix/<description>, or chore/<description>; the current branch is "${repository.branch}". Create/switch to a feature branch first (with explicit authorization). Never commit directly to master/main.`,
     );
   }
   if (!repository.hasStagedChanges) {
@@ -719,8 +713,7 @@ function evaluatePush(invocation, context) {
   }
   if (!isFeatureBranch(repository.branch)) {
     return denyDecision(
-      `Git workflow rule: only a feature branch named feat/<description>, fix/<description>, or chore/<description> may be pushed; ` +
-        `the current branch is "${repository.branch}". Never push master/main.`,
+      `Git workflow rule: only a feature branch named feat/<description>, fix/<description>, or chore/<description> may be pushed; the current branch is "${repository.branch}". Never push master/main.`,
     );
   }
   return allowDecision();
@@ -732,7 +725,7 @@ fail closed; only the documented reads and guarded writes are accepted.
  * @param invocation
  * @param context
  */
-// eslint-disable-next-line complexity, max-lines-per-function, sonarjs/cognitive-complexity -- fail-closed Git command dispatcher
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: fail-closed Git command dispatcher
 export function evaluateGitInvocation(invocation, context) {
   if (invocation.infoOnly) {
     return allowDecision();
@@ -802,8 +795,6 @@ export function evaluateGitInvocation(invocation, context) {
     );
   }
   return denyDecision(
-    `Git workflow rule: git ${subcommand || '(unknown)'} is not permitted. ` +
-      'Only the documented read-only commands plus explicitly authorized guarded git init, branch rename, commit-tree/update-ref for commit-message maintenance or empty master baseline creation, remote add, fetch, switch, commit, and push are allowed; ' +
-      'all other git write subcommands are forbidden.',
+    `Git workflow rule: git ${subcommand || '(unknown)'} is not permitted. Only the documented read-only commands plus explicitly authorized guarded git init, branch rename, commit-tree/update-ref for commit-message maintenance or empty master baseline creation, remote add, fetch, switch, commit, and push are allowed; all other git write subcommands are forbidden.`,
   );
 }

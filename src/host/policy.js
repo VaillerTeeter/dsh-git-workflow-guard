@@ -12,6 +12,9 @@ import {
   splitShellSegments,
 } from './shell-command.js';
 
+/* eslint-disable complexity, sonarjs/cognitive-complexity -- fail-closed policy dispatch
+  intentionally handles each tool and command branch. */
+
 const DIRECT_SHELL_TOOLS = new Set(['pwsh', 'bash', 'powershell', 'sh', 'shell']);
 const HTTP_CLIENTS = new Set([
   'curl',
@@ -47,7 +50,7 @@ governed; every other command is left to the normal tool pipeline.
  * @param text
  * @param options
  */
-// eslint-disable-next-line complexity, sonarjs/cognitive-complexity -- sequential shell policy dispatcher
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: sequential shell policy dispatcher
 function evaluateShellCommand(text, options) {
   const { auth, baseCwd = process.cwd(), terminal = false, inspectRepository } = options;
   let cwd = path.resolve(baseCwd);
@@ -104,7 +107,7 @@ Evaluate any tool call before dispatch. Non-Git/GitHub tools are allowed.
   Dependency seams used by the plugin and tests. When `authorization` is not
   supplied, the latest original user message is analyzed.
  */
-// eslint-disable-next-line complexity -- fail-closed tool routing policy
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: fail-closed tool routing policy
 export function evaluateToolCall(execution, options = {}) {
   const name = execution?.name;
   const args = execution?.arguments ?? {};

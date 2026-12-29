@@ -486,7 +486,7 @@ test('lifecycle exceptions require their own explicit triggers and stay narrowly
   assert.equal(call(`git remote add origin ${url}`, ['commit', 'push']).kind, 'deny');
   assert.equal(call(`git remote add -f origin ${url}`, ['remote']).kind, 'deny');
   assert.equal(call(`git remote set-url origin ${url}`, ['remote']).kind, 'deny');
-  assert.equal(call(`git remote remove origin`, ['remote']).kind, 'deny');
+  assert.equal(call('git remote remove origin', ['remote']).kind, 'deny');
   assert.equal(call(`git remote add origin ${url}`, [], { auth: ambiguous('remote') }).kind, 'ask');
 
   assert.equal(call('git fetch', ['sync']).kind, 'allow');

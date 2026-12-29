@@ -26,9 +26,9 @@ function sessionCwd(ctx, execution) {
 Global Host plugin:
 1. inject a compact always-on Git workflow policy into every system prompt;
 2. ask for approval when the latest user message mentions a write trigger
-   only ambiguously (question, negation, or rules discussion);
+only ambiguously (question, negation, or rules discussion);
 3. deny any unapproved or out-of-policy Git/gh/shell/GitHub-MCP call in a
-   monotonic guard after extensible policy listeners.
+monotonic guard after extensible policy listeners.
  * @param ctx
  */
 export function apply(ctx) {

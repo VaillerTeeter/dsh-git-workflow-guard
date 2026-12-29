@@ -215,10 +215,7 @@ test('non-GitHub MCP servers and ordinary tools are not governed by this guard',
     { authorization: auth() },
   );
   assert.equal(other.kind, 'allow');
-  const readArguments = {
-    // eslint-disable-next-line camelcase -- external read tool argument uses snake_case
-    file_path: 'README.md',
-  };
+  const readArguments = Object.fromEntries([['file_path', 'README.md']]);
   const read = evaluateToolCall(
     { name: 'read', arguments: readArguments },
     { authorization: auth() },

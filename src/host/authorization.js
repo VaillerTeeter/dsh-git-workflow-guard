@@ -1,16 +1,18 @@
 /*
 Detect explicit write authorization in the latest human prompt.
- 
+
 This deliberately errs on the side of "ambiguous": a write keyword in a
 question, negation, or discussion about the rules does not silently grant
 permission. Ambiguous mentions are surfaced as an approval prompt by the
 policy layer instead of being allowed.
 */
 
-/* eslint-disable max-depth, security/detect-unsafe-regex, sonarjs/duplicates-in-character-class,
-  sonarjs/empty-string-repetition, sonarjs/regex-complexity, sonarjs/single-character-alternation,
-  sonarjs/super-linear-regex -- authorization patterns are bounded, static expressions matched
-  against short user prompts; the nested loops walk the fixed trigger table. */
+/* eslint-disable complexity, max-depth, security/detect-unsafe-regex,
+  sonarjs/cognitive-complexity, sonarjs/duplicates-in-character-class,
+  sonarjs/empty-string-repetition, sonarjs/regex-complexity,
+  sonarjs/single-character-alternation, sonarjs/super-linear-regex -- authorization patterns are
+  bounded, static expressions matched against short user prompts; the nested loops walk the fixed
+  trigger table. */
 
 const CATEGORY_NAMES = Object.freeze([
   'commit',
@@ -211,7 +213,6 @@ Plugin-injected context and system reminders are not (`source.kind === 'user'`)
 and therefore can never authorize a write.
  * @param agent
  */
-// eslint-disable-next-line complexity -- defensively scans live Session message shapes
 export function latestUserPrompt(agent) {
   try {
     const messages = agent?.session?.deriveMessages?.();
@@ -285,7 +286,7 @@ function isNegated(sentence, matchStart) {
 @param {string} input latest human message text.
 @returns {{ allowed: Set<string>, ambiguous: Set<string>, negated: Set<string> }}
 */
-// eslint-disable-next-line complexity, sonarjs/cognitive-complexity -- fixed bounded trigger-table scan
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: bounded scan over the fixed trigger table
 export function analyzeAuthorization(input) {
   const allowed = new Set();
   const ambiguous = new Set();

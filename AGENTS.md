@@ -53,8 +53,9 @@ example collection and has no browser client.
   requirements are prompt-level rules unless CI enforces them.
 - **CI is strict.** The lint workflow runs 17 checks plus `all-checks`; see
   [CI checks](./.github/docs/ci/ci-checks.md). Fix code or docs instead of
-  weakening `.lintrc`. `cspell.words` is intentionally empty; only add terms
-  confirmed by actual CI failures.
+  weakening `.lintrc`. The top-level `cspell.words` list holds project, Git
+  terminology, tooling, and editor identifiers; add terms only for real
+  spelling failures.
 - **Add tests for behavior changes.** Policy, parser, authorization, or Git
   state changes need allow and deny boundary coverage, plus real temporary Git
   repository tests where lifecycle behavior is involved.
@@ -110,7 +111,7 @@ dsh-git-workflow-guard/
 │  ├─ general/
 │  │  ├─ .ls-lint.yml  # ls-lint file and directory naming rules.
 │  │  ├─ .yamllint.yml  # yamllint rules used by both YAML CI jobs.
-│  │  └─ cspell.json  # CSpell configuration; words is intentionally empty and terms are added from actual CI failures.
+│  │  └─ cspell.json  # CSpell configuration: project/tooling word list, Markdown overrides, and gitignore-based ignores.
 │  ├─ git/
 │  │  └─ .commitlintrc.cjs  # Commitlint Conventional Commits rules, including strict 100-character line limits.
 │  └─ security/

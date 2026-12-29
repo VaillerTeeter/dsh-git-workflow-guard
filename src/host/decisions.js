@@ -58,8 +58,6 @@ export function decideAuthorization(auth, categories, labelEn, labelZh) {
     return askDecision(labelEn, labelZh);
   }
   return denyDecision(
-    `Git workflow rule: ${labelEn} requires an explicit user instruction in the latest human message. ` +
-      `No valid authorization was found. "改完了 / 做好了 / 完成了 / 写好了" does not authorize a Git write. ` +
-      'STOP: state the rule and ask the user for explicit confirmation.',
+    `Git workflow rule: ${labelEn} requires an explicit user instruction in the latest human message. No valid authorization was found. "改完了 / 做好了 / 完成了 / 写好了" does not authorize a Git write. STOP: state the rule and ask the user for explicit confirmation.`,
   );
 }

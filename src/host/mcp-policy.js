@@ -1,6 +1,8 @@
 import { confirmDecision, decideAuthorization, denyDecision } from './decisions.js';
 import { isProtectedBranch } from './git-state.js';
 
+/* eslint-disable complexity -- MCP policy validation intentionally enumerates distinct denial cases. */
+
 export const GITHUB_MCP_PREFIX = 'mcp__github__';
 
 /*
@@ -159,7 +161,7 @@ function isNonEmptyString(value) {
 Validate the structured create_pull_request arguments required by policy.
  * @param args
  */
-// eslint-disable-next-line complexity -- structured argument validation with distinct error messages
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: structured argument validation with distinct error messages
 function createPullRequestProblem(args) {
   if (args === null || typeof args !== 'object' || Array.isArray(args)) {
     return 'create_pull_request arguments must be an object.';
@@ -171,7 +173,7 @@ function createPullRequestProblem(args) {
   if (typeof body !== 'string' || body.trim() === '') {
     return 'create_pull_request requires a non-empty body.';
   }
-  if (!isNonEmptyString(head) || !isNonEmptyString(base)) {
+  if (!(isNonEmptyString(head) && isNonEmptyString(base))) {
     return 'create_pull_request requires non-empty head and base branch names.';
   }
   const headValue = head.trim();
@@ -205,7 +207,7 @@ outside the map fail closed.
  * @param auth
  * @param args
  */
-// eslint-disable-next-line complexity -- fail-closed GitHub MCP operation map
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: fail-closed GitHub MCP operation map
 export function evaluateGitHubMcpCall(toolName, auth, args = {}) {
   if (typeof toolName !== 'string' || !toolName.startsWith(GITHUB_MCP_PREFIX)) {
     return denyDecision(
@@ -219,9 +221,7 @@ export function evaluateGitHubMcpCall(toolName, auth, args = {}) {
   const write = WRITE_TOOLS.get(rawName);
   if (write === undefined) {
     return denyDecision(
-      `Git workflow rule: GitHub MCP tool "${rawName}" is not permitted by the MCP operation map. ` +
-        'Use only read-only GitHub tools or the write tools explicitly listed by the installed dsh-git-workflow-guard policy. ' +
-        'MCP must never replace the local git commit workflow.',
+      `Git workflow rule: GitHub MCP tool "${rawName}" is not permitted by the MCP operation map. Use only read-only GitHub tools or the write tools explicitly listed by the installed dsh-git-workflow-guard policy. MCP must never replace the local git commit workflow.`,
     );
   }
   const requestArgs = args !== null && typeof args === 'object' && !Array.isArray(args) ? args : {};

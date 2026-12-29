@@ -1,5 +1,7 @@
 import { allowDecision, denyDecision } from './decisions.js';
 
+/* eslint-disable complexity, sonarjs/cognitive-complexity -- fail-closed gh command policy. */
+
 const READ_ONLY_NESTED = new Map([
   ['pr', new Set(['view', 'list', 'diff'])],
   ['issue', new Set(['view', 'list'])],
@@ -23,7 +25,7 @@ const API_VALUE_OPTIONS = new Set([
   '--cache',
 ]);
 
-// eslint-disable-next-line complexity, sonarjs/cognitive-complexity -- explicit read-only gh api flag scanner
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: explicit read-only gh api flag scanner
 function ghApiProblem(args) {
   let method = null;
   for (let index = 0; index < args.length; index += 1) {
@@ -87,7 +89,6 @@ Evaluate `gh ...`. Only explicit read commands from the workflow rule are
 accepted; everything else (including unknown commands) fails closed.
  * @param invocation
  */
-// eslint-disable-next-line complexity -- fail-closed read-only command policy
 export function evaluateGhInvocation(invocation) {
   if (invocation.infoOnly) {
     return allowDecision();

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { apply, inject, POLICY_ERROR } from '../src/index.js';
+import { POLICY_ERROR, apply, inject } from '../src/index.js';
 
 const repoCwd = 'D:/work/插件/background-skin';
-const noop = () => {};
+const noop = () => null;
 const next = () => ({ kind: 'allow' });
 
 function createHarness() {

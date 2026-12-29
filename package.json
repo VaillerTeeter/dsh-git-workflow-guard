@@ -17,6 +17,7 @@
     "deepseek-harness",
     "git",
     "workflow",
+    "git-workflow-guard",
     "guardrails"
   ],
   "type": "module",

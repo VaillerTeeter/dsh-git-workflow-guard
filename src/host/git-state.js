@@ -2,10 +2,11 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-/* eslint-disable security/detect-non-literal-fs-filename, security/detect-unsafe-regex,
-  sonarjs/no-os-command-from-path, sonarjs/super-linear-regex -- paths are resolved from the
-  caller's working directory or a validated .git pointer, and read-only Git probes intentionally
-  invoke the CLI resolved from PATH. */
+/* eslint-disable complexity, max-lines-per-function, security/detect-non-literal-fs-filename,
+  security/detect-unsafe-regex, sonarjs/cognitive-complexity, sonarjs/no-os-command-from-path,
+  sonarjs/super-linear-regex -- repository probes intentionally handle every fail-closed branch;
+  paths are resolved from the caller's working directory or a validated .git pointer, and
+  read-only Git probes intentionally invoke the CLI resolved from PATH. */
 
 const FEATURE_BRANCH_PATTERN =
   /^(?:feat|fix|chore)\/[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;
@@ -31,7 +32,7 @@ Locate the Git directory for a working directory, including linked worktrees
 whose `.git` entry is a `gitdir:` pointer file.
  * @param startDir
  */
-// eslint-disable-next-line complexity, sonarjs/cognitive-complexity -- walks ancestor directories safely
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: walks ancestor directories safely
 function findGitDirectory(startDir) {
   let current;
   try {
@@ -187,7 +188,7 @@ the guard can fail closed instead of guessing.
  * @param cwd
  * @param options
  */
-// eslint-disable-next-line max-lines-per-function, complexity, sonarjs/cognitive-complexity -- cohesive fail-closed repository probe
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: cohesive fail-closed repository probe
 export function inspectRepository(cwd, options = {}) {
   const {
     checkStaged = false,

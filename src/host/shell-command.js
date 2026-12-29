@@ -1,8 +1,9 @@
 import path from 'node:path';
 
-/* eslint-disable max-depth, security/detect-object-injection,
-  security/detect-possible-timing-attacks -- bounded token-index loops over caller-provided
-  command strings; policy token comparisons are not secret comparisons. */
+/* eslint-disable complexity, max-depth, max-lines-per-function, security/detect-object-injection,
+  security/detect-possible-timing-attacks, sonarjs/cognitive-complexity -- bounded token-index
+  loops over caller-provided command strings; the tokenizer and parsers enumerate grammar states
+  and policy token comparisons are not secret comparisons. */
 
 const OPERATORS = new Set([';', '\n', '\r', '|', '&']);
 const CD_COMMANDS = new Set(['cd', 'chdir', 'set-location', 'sl']);
@@ -25,7 +26,7 @@ unquoted control operators. Quotes are removed from tokens, so arguments such
 as a commit message containing ";" stay inside one token.
  * @param command
  */
-// eslint-disable-next-line max-lines-per-function, complexity, sonarjs/cognitive-complexity -- character-by-character quote-aware tokenizer
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: character-by-character quote-aware tokenizer
 export function splitShellSegments(command) {
   const text = typeof command === 'string' ? command : '';
   const segments = [];
@@ -162,7 +163,7 @@ effective working directory after applying any leading `-C <path>` options.
  * @param tokens
  * @param baseCwd
  */
-// eslint-disable-next-line max-lines-per-function, complexity, sonarjs/cognitive-complexity -- Git global-option grammar parser
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: Git global-option grammar parser
 function parseGitInvocation(invocation, tokens, baseCwd) {
   if (invocation.executable !== 'git') {
     return null;
@@ -255,7 +256,7 @@ Recognize `gh ...`; the caller decides which subcommands are read-only.
  * @param invocation
  * @param tokens
  */
-// eslint-disable-next-line complexity -- explicit gh global-option and subcommand parser
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: explicit gh global-option and subcommand parser
 function parseGhInvocation(invocation, tokens) {
   if (invocation.executable !== 'gh') {
     return null;
