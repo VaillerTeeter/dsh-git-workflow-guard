@@ -28,7 +28,7 @@ jobs:
         run: cp .lintrc/docs/markdown/.markdownlint.json .markdownlint.json
 
       - name: Lint Markdown files
-        uses: DavidAnson/markdownlint-cli2-action@v24
+        uses: DavidAnson/markdownlint-cli2-action@v25
         with:
           globs: "**/*.md"
 
