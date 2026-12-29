@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { POLICY_ERROR, apply, inject } from '../src/index.js';
+import { apply, inject, POLICY_ERROR } from '../src/index.js';
 
 const repoCwd = 'D:/work/插件/background-skin';
 const noop = () => null;
