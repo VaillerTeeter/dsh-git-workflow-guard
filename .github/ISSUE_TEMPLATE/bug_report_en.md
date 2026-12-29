@@ -32,8 +32,8 @@ assignees: ''
 ## Environment
 
 - OS: [e.g. Windows 11 / macOS 14 / Ubuntu 22.04]
-- Browser/Runtime: [e.g. Chrome 120 / Node.js 20]
-- Version: [e.g. v1.0.0]
+- DSH version / Runtime: [e.g. 0.3.0-rc.4 / Node.js 22.13+]
+- Plugin version: [e.g. 0.7.0]
 
 ## Additional Context
 

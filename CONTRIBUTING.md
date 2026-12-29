@@ -18,7 +18,10 @@
 git clone git@github.com:<your-username>/dsh-git-workflow-guard.git
 cd dsh-git-workflow-guard
 
-# 2. 运行测试（纯 Host 运行时无依赖、无构建步骤；lint 工具需先 npm ci）
+# 2. 安装开发依赖（lint/检查工具需要；仅运行测试可跳过）
+npm ci
+
+# 3. 运行测试（纯 Host 运行时无依赖、无构建步骤）
 npm test
 ```
 
@@ -30,9 +33,9 @@ npm test
 
 ```bash
 # 1. 基于 master 创建功能分支
-git checkout master
-git pull origin master
-git checkout -b feat/your-feature-name
+git switch master
+git pull --ff-only
+git switch -c feat/your-feature-name
 
 # 2. 完成修改，提交
 git add .
@@ -41,11 +44,9 @@ git commit -m "feat: describe your change"
 # 3. 推送
 git push origin feat/your-feature-name
 
-# 4. 创建 PR（需先写 body 文件，等待确认后再执行）
-# 参考 .github/PULL_REQUEST_TEMPLATE.md 中的 PR 模板
-# a. 将 PR body 写入 tmp/pr-<number>-body.md（按 .github/PULL_REQUEST_TEMPLATE.md 填写）
-# b. 确认内容后执行：
-gh pr create --title "标题" --body-file tmp/pr-<number>-body.md --base master
+# 4. 创建 PR（先在对话或终端展示标题和正文，等待确认后再执行）
+# 参考 .github/PULL_REQUEST_TEMPLATE.md 中的 PR 模板，逐节完整填写
+gh pr create --title "标题" --body "正文" --base master
 ```
 
 ---
