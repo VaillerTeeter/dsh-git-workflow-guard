@@ -37,7 +37,7 @@
 
 ## Markdown Lint
 
-使用 `DavidAnson/markdownlint-cli2-action@v24` 检查全部 `**/*.md`，先复制 `.lintrc/docs/markdown/.markdownlint.json` 为工作目录的 `.markdownlint.json`。
+使用 `DavidAnson/markdownlint-cli2-action@v25` 检查全部 `**/*.md`，先复制 `.lintrc/docs/markdown/.markdownlint.json` 为工作目录的 `.markdownlint.json`。
 
 | 规则 | 配置 | 说明 |
 | --- | --- | --- |
@@ -60,11 +60,11 @@
 
 ## YAML Lint Strict
 
-使用 `yamllint==1.35.1` 再检查一次 `.github/` 之外、排除 `node_modules` 和 `vendor` 的 `*.yml` / `*.yaml`，配置同样为 [.yamllint.yml](../../../.lintrc/general/.yamllint.yml)。
+使用 `requirements-dev.txt` 固定的 `yamllint==1.38.0` 再检查一次 `.github/` 之外、排除 `node_modules` 和 `vendor` 的 `*.yml` / `*.yaml`，配置同样为 [.yamllint.yml](../../../.lintrc/general/.yamllint.yml)。
 
 ## JSON Lint
 
-使用 `@prantlf/jsonlint@16.0.0` 与 `prettier@3.4.2` 检查 JSON：
+通过 `npm ci` 使用锁文件中的 `@prantlf/jsonlint@17.0.1` 与 `prettier@3.10.3` 检查 JSON：
 
 - 范围：`package.json`、`package-lock.json`、`locale/*.json` 等
 - 排除：`.github/`、`.lintrc/`、`.vscode/`、`.git/`、`node_modules/`
@@ -116,7 +116,7 @@
 
 ## JavaScript 代码检查说明
 
-`js-lint` 使用 Node.js 22，安装 ESLint 10、Prettier 3 及配置引用的插件，对 `*.js / *.jsx / *.mjs / *.cjs` 执行两层检查。
+`js-lint` 使用 Node.js 22，通过 `npm ci` 按 `package-lock.json` 安装 ESLint 10、Prettier 3 及配置引用的插件，对 `*.js / *.jsx / *.mjs / *.cjs` 执行两层检查。
 
 - 排除：`.github/`、`.lintrc/`、`.git/`、`node_modules/`、`coverage/`、`test/.tmp-*`
 - Prettier 仅检查格式；ESLint 以 `--max-warnings 0` 运行，任何 warning 或 error 都会失败
@@ -157,7 +157,7 @@
 | 导入 | `import-x/order`（按字母排序并强制分组空行）、`import-x/no-cycle`、`import-x/no-duplicates`、`import-x/no-self-import` |
 | 命名 | `unicorn/filename-case` 要求 `kebab-case` 或 `camelCase`；`camelcase` 要求属性也遵守 |
 
-ESLint、Prettier 均为严格校验；当前源码即使存在风格或复杂度问题也不会被配置豁免，需要按 CI 报错修正代码。
+ESLint、Prettier 的规则配置保持严格校验。源码中对有意复杂的策略解析/正则匹配、受控路径读取和 Git CLI 测试保留了带原因的定向 `eslint-disable`；新增豁免需要在评审中说明理由并尽量以边界测试覆盖。
 
 ---
 
@@ -177,7 +177,7 @@ ESLint、Prettier 均为严格校验；当前源码即使存在风格或复杂�
 
 ## Knip 死代码检测说明
 
-使用 `knip@6.59.0` 检查未使用文件、依赖、导出、未解析导入、重复导出等；配置中全部规则均为 `error`，且 `includeEntryExports: true`。`src/index.js` 的公共入口导出通过 JSDoc `@public` 显式标记，Knip 据此保留公开 API，不使用文件级忽略规则。
+使用 `knip@6.59.0` 检查未使用文件、依赖、导出、未解析导入、重复导出等；配置中全部规则均为 `error`，且 `includeEntryExports: true`。入口 `src/index.js` 仅保留 `apply`、`inject`、`POLICY_ERROR` 三个公共导出；内部模块未使用的导出直接移除，不使用 `@public` 或源码文件级忽略来保留死代码。
 
 配置：[knip.json](../../../.lintrc/frontend/knip.json)
 
@@ -186,8 +186,8 @@ ESLint、Prettier 均为严格校验；当前源码即使存在风格或复杂�
 | 入口 | `src/index.js`、`test/**/*.mjs` |
 | 分析范围 | `src/**/*.js`、`test/**/*.mjs` |
 | 忽略路径 | `.github/**`、`.lintrc/**`、`.vscode/**`、`node_modules/**`、`dist/**`、`build/**`、`coverage/**`、`test/.tmp-*/**`、`*.config.{js,ts,mjs,cjs}`、`eslint.config.*`、`prettier.config.*` |
-| 公共导出 | `src/index.js` 的公共入口导出通过 JSDoc `@public` 标记为公开 API |
-| 外部注入依赖 | 无（没有运行时或开发依赖） |
+| 公共导出 | `src/index.js` 仅导出 `apply`、`inject`、`POLICY_ERROR`；内部模块未使用的导出已移除 |
+| 外部注入依赖 | 运行时无 npm 依赖；`devDependencies` 为锁定的 lint/检查工具，不参与运行时许可证检查 |
 
 ## Vale 文档质量检查说明
 
@@ -204,7 +204,7 @@ ESLint、Prettier 均为严格校验；当前源码即使存在风格或复杂�
 
 ## Commitlint 提交信息检查说明
 
-仅在 `pull_request` 事件运行，使用 `@commitlint/cli@19.6.0`、`@commitlint/config-conventional@19.6.0` 与 `conventional-changelog-conventionalcommits@8.0.0` 检查 PR 中每个新提交。
+仅在 `pull_request` 事件运行，通过 `npm ci` 使用锁文件中的 `@commitlint/cli@21.3.0`、`@commitlint/config-conventional@19.8.1` 与 `conventional-changelog-conventionalcommits@10.4.3` 检查 PR 中每个新提交。
 
 配置：[.commitlintrc.cjs](../../../.lintrc/git/.commitlintrc.cjs)
 
@@ -219,7 +219,7 @@ ESLint、Prettier 均为严格校验；当前源码即使存在风格或复杂�
 
 ## CSpell 拼写检查说明
 
-使用 `cspell@8.17.1` 检查全仓库文本：
+使用 `cspell@10.7.0` 检查全仓库文本：
 
 ```bash
 cspell lint --config .lintrc/general/cspell.json --no-progress --no-summary --gitignore --exclude ".lintrc/**" "**"

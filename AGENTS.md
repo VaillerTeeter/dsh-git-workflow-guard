@@ -49,8 +49,9 @@ example collection and has no browser client.
   closing a PR requires separate close authorization; unknown/future write tools
   are denied.
 - **Do not overstate coverage.** This is guidance plus a hard guard on DSH tool
-  calls, not an OS sandbox. Commit-message language/line rules and PR-template
-  requirements are prompt-level rules unless CI enforces them.
+  calls, not an OS sandbox. Commit-message language rules and PR-template
+  requirements are prompt-level rules unless CI enforces them. CI Commitlint
+  enforces Conventional Commits and line lengths, but not language.
 - **CI is strict.** The lint workflow runs 17 checks plus `all-checks`; see
   [CI checks](./.github/docs/ci/ci-checks.md). Fix code or docs instead of
   weakening `.lintrc`. The top-level `cspell.words` list holds project, Git
@@ -77,6 +78,8 @@ dsh-git-workflow-guard/
 ├─ package-lock.json  # npm lockfile for the development and lint toolchain.
 ├─ package.json  # npm/DSH manifest for the pure-Host bundle: exports, test script, lint tooling devDependencies, and bundle metadata.
 ├─ README.md  # Primary Chinese documentation; it is the functional source of truth.
+├─ requirements-dev.txt  # CI Python dependency: pinned yamllint for the strict YAML lint job.
+├─ requirements.txt  # CI Python dependency: pinned Semgrep for the SAST scan job.
 ├─ SECURITY.md  # Security policy and vulnerability reporting guidance.
 ├─ .github/
 │  ├─ dependabot.yml  # Dependabot update config for npm, pip, and GitHub Actions.
@@ -102,7 +105,7 @@ dsh-git-workflow-guard/
 │  │  └─ markdown/
 │  │     └─ .markdownlint.json  # markdownlint configuration used by CI and the VS Code Markdownlint extension.
 │  ├─ frontend/
-│  │  ├─ biome.json  # Strict Biome lint/format configuration and ignore rules.
+│  │  ├─ biome.json  # Strict Biome 2 lint/format configuration and file inclusion rules.
 │  │  ├─ knip.json  # Knip configuration for unused files, dependencies, exports, and dead code.
 │  │  ├─ javascript/
 │  │  │  └─ eslint.config.js  # Strict ESLint 10 flat configuration for JavaScript sources and tests.
@@ -117,7 +120,7 @@ dsh-git-workflow-guard/
 │  └─ security/
 │     ├─ .gitleaks.toml  # Gitleaks secret-scanning rules and narrow allowlist.
 │     ├─ .licensed.yml  # Licensed policy: npm dependencies only, with an allowlist of permissive licenses.
-│     ├─ .semgrep.yml  # Custom Semgrep rules for JavaScript/TypeScript security checks.
+│     ├─ .semgrep.yml  # Custom multilingual Semgrep rules for JavaScript/TypeScript plus select Python, Java, Go, and Ruby checks.
 │     └─ .trivyignore  # Trivy vulnerability ignore list; currently no vulnerabilities are ignored.
 ├─ .vscode/
 │  ├─ extensions.json  # Recommended VS Code extensions.
@@ -154,5 +157,6 @@ dsh-git-workflow-guard/
 ## Development Commands
 
 ```bash
-npm test   # Node.js built-in node:test; no install or build step required
+npm ci     # install the lint and check toolchain used by CI
+npm test   # Node.js built-in node:test; no install or build step is required for tests
 ```

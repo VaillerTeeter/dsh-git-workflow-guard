@@ -13,7 +13,7 @@
 ## 它做什么
 
 1. **全局规则注入**：通过 `ctx.systemPrompt.section()` 注入一段精简的 Git 工作流规则，所有项目、会话和子代理共享同一套规则。
-2. **Git / gh 命令策略**：使用 `tools/pre-execute` 和 `ctx.tools.guard()` 检查 `pwsh`、`bash` 等一次性 shell 工具的 `command` 参数，按命令段逐条判定。
+2. **Git / gh 命令策略**：使用 `tools/pre-execute` 和 `ctx.tools.guard()` 检查 `pwsh`、`bash`、`powershell`、`sh`、`shell` 等一次性 shell 工具的 `command` 参数以及 `terminal_send` 的文本，按命令段逐条判定。
 3. **GitHub MCP 策略**：检查 `mcp__github__*` 工具名。只读工具放行；写工具按白名单和明确授权放行；其余写工具默认拒绝。
 4. **授权判定**：从当前 Agent 的 Session 中取最近一条原始人类消息（`role: "user"` 且 `source.kind === "user"`），只有明确触发词才视为授权。规则讨论、否定句、疑问句里的关键词只会进入“请求确认”或直接拒绝，不会静默放行。
 
@@ -117,7 +117,7 @@
 
 ## GitHub MCP 策略
 
-当前官方远程 GitHub MCP 提供 47 个工具，插件不会把全部工具都当作可写：
+官方远程 GitHub MCP 的工具不会全部被当作可写：
 
 - **只读工具放行**：`get_*`、`list_*`、`search_*`、`issue_read`、`pull_request_read`、`ui_get`、`run_secret_scanning`、`load_tools`
 - **所有允许的写工具都必须先满足对应触发词，然后由 DSH 再弹一次界面批准确认**；关键词只负责进入确认，不会直接写。歧义时弹歧义确认，没有触发词时直接拒绝。
@@ -137,10 +137,10 @@ MCP 服务器当前在 DSH 中配置为 `toolLoading: on-demand`：先调用 `mc
 ## 规则文本里的工作流程
 
 - 本地 commit 是唯一的事实来源，MCP 不能替代本地 `git commit`。
-- commit message（标题和正文）必须为英文，禁止中文字符，每行最多 100 字符。**该条仍只是提示词软规则，插件不硬校验；后续计划由 CI 校验。**
+- commit message（标题和正文）必须为英文，禁止中文字符，每行最多 100 字符。**语言规则仍只是提示词软规则，插件不硬校验；本仓库 CI 的 Commitlint 已强制 Conventional Commits、header 最长 100 字符及 body/footer 每行最长 100 字符，但不强制英文或禁止中文字符。**
 - 提交前检查 `git status` 与 `git diff`，只提交与任务相关的已暂存文件。
 - 不再要求本地 `tmp/pr-<number>-body.md` 草稿文件；创建 PR 前在对话里展示拟定的标题和正文，等待用户确认，并经过 MCP 界面确认。
-- PR 模板后续统一提供；仓库存在 `.github/PULL_REQUEST_TEMPLATE.md` 时必须逐节完整遵循，无模板时使用明确的 Summary / Changes / Verification / Risks 并请求确认。模板遵循目前为提示词软规则，不做硬校验。
+- 仓库存在 `.github/PULL_REQUEST_TEMPLATE.md` 时必须逐节完整遵循，无模板时使用明确的 Summary / Changes / Verification / Risks 并请求确认。模板遵循仍为提示词软规则，不做硬校验。
 - 合并仅允许在明确“合并/merge”授权并通过界面确认后，通过 `mcp__github__merge_pull_request` 执行。
 
 ## 受限与诚实边界
@@ -148,7 +148,7 @@ MCP 服务器当前在 DSH 中配置为 `toolLoading: on-demand`：先调用 `mc
 - guard 是**指导 + 对 DSH 工具调用的强制检查**，不是操作系统级安全边界。它只能看到经过 DSH `tools` 管线的调用；你在外部终端、IDE 或其他工具里执行的 Git 操作不受它控制，其他 DSH profile 也需要单独安装。
 - shell 是任意代码。插件按简单命令段解析 `git`/`gh`；通过 `node -e`、脚本文件、变量拼接、别名、PowerShell 函数等间接调用 Git 的操作可能无法识别，不能把它当作防止刻意绕过的沙箱。
 - 授权靠最近一条人类消息的正则/语境判定，不做完整自然语言理解；拿不准时会转成确认提示，仍可能对复杂长句误判（偏安全方向：宁可多问）。
-- Commit message 的英文/行长规则目前没有硬校验，后续交给 CI；PR 模板和草稿正文确认也属于提示词要求。MCP 写调用的界面确认、参数校验和授权分类是硬拦截。
+- Commit message 的英文与禁止中文字符仍属提示词软规则；行长与 Conventional Commits 格式已由本仓库 CI 的 Commitlint 校验。PR 模板和正文展示确认属于提示词要求；MCP 写调用的界面确认、参数校验和授权分类是硬拦截。
 - 建议同时在 GitHub 仓库启用分支保护（禁止 force push、禁止直接推 `master/main`），并在需要时给仓库添加 `commit-msg`/`pre-push` Git 钩子作为 DSH 之外的防线。
 
 ## 测试
