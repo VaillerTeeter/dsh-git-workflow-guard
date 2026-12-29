@@ -40,7 +40,7 @@ function findGitDirectory(startDir) {
   } catch {
     return null;
   }
-  for (;;) {
+  while (true) {
     const dotGit = path.join(current, '.git');
     let info;
     try {

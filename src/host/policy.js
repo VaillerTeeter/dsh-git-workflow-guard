@@ -4,7 +4,7 @@ import { analyzeAuthorization, latestUserPrompt } from './authorization.js';
 import { allowDecision, denyDecision } from './decisions.js';
 import { evaluateGhInvocation } from './gh-policy.js';
 import { evaluateGitInvocation } from './git-policy.js';
-import { GITHUB_MCP_PREFIX, evaluateGitHubMcpCall } from './mcp-policy.js';
+import { evaluateGitHubMcpCall, GITHUB_MCP_PREFIX } from './mcp-policy.js';
 import {
   isChangeDirectoryCommand,
   locateCommand,

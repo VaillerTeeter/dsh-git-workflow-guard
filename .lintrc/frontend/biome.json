@@ -1,5 +1,6 @@
 {
-  "$schema": "https://biomejs.dev/schemas/1.9.4/schema.json",
+  "root": false,
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -8,23 +9,24 @@
   },
   "files": {
     "ignoreUnknown": false,
-    "ignore": [
-      "node_modules",
-      "dist",
-      "build",
-      ".next",
-      ".nuxt",
-      ".svelte-kit",
-      "coverage",
-      ".lintrc",
-      ".github",
-      ".vscode",
-      "test/.tmp-*",
-      "*.min.js",
-      "*.min.css",
-      "package-lock.json",
-      "yarn.lock",
-      "pnpm-lock.yaml"
+    "includes": [
+      "**",
+      "!**/node_modules",
+      "!**/dist",
+      "!**/build",
+      "!**/.next",
+      "!**/.nuxt",
+      "!**/.svelte-kit",
+      "!**/coverage",
+      "!**/.lintrc",
+      "!**/.github",
+      "!**/.vscode",
+      "!**/test/.tmp-*",
+      "!**/*.min.js",
+      "!**/*.min.css",
+      "!**/package-lock.json",
+      "!**/yarn.lock",
+      "!**/pnpm-lock.yaml"
     ]
   },
 
@@ -38,21 +40,19 @@
     "attributePosition": "multiline"
   },
 
-  "organizeImports": {
-    "enabled": true
-  },
+  "assist": { "actions": { "source": { "organizeImports": "on" } } },
 
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true,
+      "preset": "recommended",
 
       "a11y": {
-        "recommended": true
+        "preset": "recommended"
       },
 
       "complexity": {
-        "recommended": true,
+        "preset": "recommended",
         "noBannedTypes": "error",
         "noExcessiveCognitiveComplexity": {
           "level": "error",
@@ -60,7 +60,6 @@
         },
         "noExcessiveNestedTestSuites": "error",
         "noForEach": "error",
-        "noMultipleSpacesInRegularExpressionLiterals": "error",
         "noStaticOnlyClass": "error",
         "noThisInStatic": "error",
         "noUselessCatch": "error",
@@ -76,18 +75,22 @@
         "noUselessThisAlias": "error",
         "noUselessTypeConstraint": "error",
         "noVoid": "error",
-        "noWith": "error",
         "useArrowFunction": "error",
         "useFlatMap": "error",
         "useLiteralKeys": "error",
         "useOptionalChain": "error",
         "useRegexLiterals": "error",
         "useSimpleNumberKeys": "error",
-        "useSimplifiedLogicExpression": "error"
+        "useSimplifiedLogicExpression": "error",
+        "noAdjacentSpacesInRegex": "error",
+        "noUselessContinue": "error",
+        "noCommaOperator": "error",
+        "useNumericLiterals": "error",
+        "useWhile": "error"
       },
 
       "correctness": {
-        "recommended": true,
+        "preset": "recommended",
         "noChildrenProp": "error",
         "noConstAssign": "error",
         "noConstantCondition": "error",
@@ -97,8 +100,6 @@
         "noInnerDeclarations": "error",
         "noInvalidBuiltinInstantiation": "error",
         "noInvalidConstructorSuper": "error",
-        "noInvalidNewBuiltin": "error",
-        "noNewSymbol": "error",
         "noPrecisionLoss": "error",
         "noRenderReturnValue": "error",
         "noSelfAssign": "error",
@@ -106,7 +107,6 @@
         "noStringCaseMismatch": "error",
         "noSwitchDeclarations": "error",
         "noUndeclaredVariables": "error",
-        "noUnnecessaryContinue": "error",
         "noUnreachable": "error",
         "noUnreachableSuper": "error",
         "noUnsafeFinally": "error",
@@ -117,38 +117,37 @@
         "noUnusedVariables": "error",
         "noVoidElementsWithChildren": "error",
         "noVoidTypeReturn": "error",
-        "useArrayLiterals": "error",
         "useExhaustiveDependencies": "error",
         "useHookAtTopLevel": "error",
         "useIsNan": "error",
         "useJsxKeyInIterable": "error",
         "useValidForDirection": "error",
-        "useYield": "error"
+        "useYield": "error",
+        "useValidTypeof": "error"
       },
 
       "performance": {
-        "recommended": true,
+        "preset": "recommended",
         "noAccumulatingSpread": "error",
         "noBarrelFile": "error",
         "noDelete": "error",
-        "noReExportAll": "error"
+        "noReExportAll": "error",
+        "noNamespaceImport": "error"
       },
 
       "security": {
-        "recommended": true,
+        "preset": "recommended",
         "noDangerouslySetInnerHtml": "error",
         "noDangerouslySetInnerHtmlWithChildren": "error",
         "noGlobalEval": "error"
       },
 
       "style": {
-        "recommended": true,
-        "noCommaOperator": "error",
+        "preset": "recommended",
         "noDefaultExport": "error",
         "noImplicitBoolean": "error",
         "noInferrableTypes": "error",
         "noNamespace": "error",
-        "noNamespaceImport": "error",
         "noNegationElse": "error",
         "noNonNullAssertion": "error",
         "noParameterAssign": "error",
@@ -156,7 +155,6 @@
         "noRestrictedGlobals": "error",
         "noShoutyConstants": "error",
         "noUnusedTemplateLiteral": "error",
-        "noVar": "error",
         "useAsConstAssertion": "error",
         "useBlockStatements": "error",
         "useCollapsedElseIf": "error",
@@ -201,19 +199,17 @@
         },
         "useNodejsImportProtocol": "error",
         "useNumberNamespace": "error",
-        "useNumericLiterals": "error",
         "useSelfClosingElements": "error",
-        "useShorthandArrayType": "error",
         "useShorthandAssign": "error",
         "useSingleVarDeclarator": "error",
         "useTemplate": "error",
         "useThrowNewError": "error",
         "useThrowOnlyError": "error",
-        "useWhile": "error"
+        "useArrayLiterals": "error"
       },
 
       "suspicious": {
-        "recommended": true,
+        "preset": "recommended",
         "noApproximativeNumericConstant": "error",
         "noArrayIndexKey": "error",
         "noAssignInExpressions": "error",
@@ -225,7 +221,6 @@
         "noConfusingLabels": "error",
         "noConfusingVoidType": "error",
         "noConsole": "error",
-        "noConsoleLog": "error",
         "noConstEnum": "error",
         "noControlCharactersInRegex": "error",
         "noDebugger": "error",
@@ -267,7 +262,8 @@
         "useIsArray": "error",
         "useNamespaceKeyword": "error",
         "useNumberToFixedDigitsArgument": "error",
-        "useValidTypeof": "error"
+        "noWith": "error",
+        "noVar": "error"
       }
     }
   },
@@ -338,12 +334,11 @@
 
   "overrides": [
     {
-      "include": ["*.test.ts", "*.test.tsx", "*.spec.ts", "*.spec.tsx"],
+      "includes": ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx"],
       "linter": {
         "rules": {
           "suspicious": {
-            "noConsole": "off",
-            "noConsoleLog": "off"
+            "noConsole": "off"
           }
         }
       }

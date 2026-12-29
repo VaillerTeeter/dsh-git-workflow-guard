@@ -163,17 +163,17 @@ ESLint、Prettier 均为严格校验；当前源码即使存在风格或复杂�
 
 ## Biome 代码检查说明
 
-使用 `@biomejs/biome@1.9.4` 运行 `biome check --config-path .lintrc/frontend/biome.json --diagnostic-level=warn .`。配置为严格的统一 lint + 格式化，保留原始全部规则，不关闭 formatter、import 排序或 linter。
+使用 `@biomejs/biome@2.6.11` 运行 `biome check --config-path .lintrc/frontend/biome.json --diagnostic-level=warn .`。配置已迁移到 Biome 2 schema，保持严格的统一 lint + 格式化，不关闭 formatter、import 排序或 linter。
 
 | 类别 | 配置 |
 | --- | --- |
 | VCS | 启用 Git ignore，默认分支 `master` |
 | 格式化 | 2 空格、LF、行宽 100、多行属性 |
-| 导入排序 | 启用 |
+| 导入排序 | 启用（`assist.actions.source.organizeImports`） |
 | 复杂度 | 推荐规则 + `noExcessiveCognitiveComplexity` 上限 10、禁止 `forEach` 等 |
 | 正确性 | 推荐规则 + 未使用变量/导入、未声明变量、危险操作等大量 error 规则 |
 | 安全/风格 | 禁止 `dangerouslySetInnerHTML`、强制 `const`、模板字面量等推荐与严格规则 |
-| 忽略 | `node_modules`、`dist`、`build`、`coverage`、`.next`、`.nuxt`、`.svelte-kit`、`.lintrc`、`.github`、`.vscode`、`test/.tmp-*`、`*.min.js`、`*.min.css`、`package-lock.json`、`yarn.lock`、`pnpm-lock.yaml` |
+| 忽略 | `files.includes` 否定模式：`node_modules`、`dist`、`build`、`coverage`、`.next`、`.nuxt`、`.svelte-kit`、`.lintrc`、`.github`、`.vscode`、`test/.tmp-*`、`*.min.js`、`*.min.css`、`package-lock.json`、`yarn.lock`、`pnpm-lock.yaml` |
 
 ## Knip 死代码检测说明
 
