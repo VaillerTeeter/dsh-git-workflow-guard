@@ -272,7 +272,7 @@ jobs:
             npx --no-install license-checker \
               --production \
               --onlyAllow \
-              "MIT;Apache-2.0;BSD-2-Clause;BSD-3-Clause;ISC;CC0-1.0;Unlicense;0BSD" \
+              "MIT;Apache-2.0;BSD-2-Clause;BSD-3-Clause;ISC;CC0-1.0;Unlicense;0BSD;GPL-3.0-only" \
               --excludePrivatePackages
           else
             echo "No package.json found, skipping Node.js license check."

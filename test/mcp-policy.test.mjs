@@ -1,25 +1,71 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+
 import { evaluateToolCall } from '../src/host/policy.js';
 
-const auth = (...allowed) => ({ allowed: new Set(allowed), ambiguous: new Set(), negated: new Set() });
-const ambiguous = (...categories) => ({ allowed: new Set(), ambiguous: new Set(categories), negated: new Set() });
-const ALL = ['commit', 'push', 'branch', 'pr', 'prEdit', 'prClose', 'merge', 'review', 'comment', 'issue', 'remoteFile', 'init', 'remote', 'sync'];
+const auth = (...allowed) => ({
+  allowed: new Set(allowed),
+  ambiguous: new Set(),
+  negated: new Set(),
+});
+const ambiguous = (...categories) => ({
+  allowed: new Set(),
+  ambiguous: new Set(categories),
+  negated: new Set(),
+});
+const ALL = [
+  'commit',
+  'push',
+  'branch',
+  'pr',
+  'prEdit',
+  'prClose',
+  'merge',
+  'review',
+  'comment',
+  'issue',
+  'remoteFile',
+  'init',
+  'remote',
+  'sync',
+];
 const VALID_PR = {
-  owner: 'VaillerTeeter', repo: 'example', title: 'Add feature',
-  body: 'Summary\n\nChanges\n\nVerification\n\nRisks', head: 'feat/demo', base: 'master',
+  owner: 'VaillerTeeter',
+  repo: 'example',
+  title: 'Add feature',
+  body: 'Summary\n\nChanges\n\nVerification\n\nRisks',
+  head: 'feat/demo',
+  base: 'master',
 };
 
 function mcp(tool, authorization, args = {}) {
-  return evaluateToolCall({ name: `mcp__github__${tool}`, arguments: args, agent: null }, { authorization });
+  return evaluateToolCall(
+    { name: `mcp__github__${tool}`, arguments: args, agent: null },
+    { authorization },
+  );
 }
 
 test('GitHub MCP read tools and on-demand loader are allowed without write authorization', () => {
   for (const tool of [
-    'load_tools', 'get_me', 'get_commit', 'get_file_contents', 'get_latest_release',
-    'list_branches', 'list_commits', 'list_issues', 'list_pull_requests', 'list_tags',
-    'search_code', 'search_issues', 'search_pull_requests', 'search_repositories', 'search_users',
-    'issue_read', 'pull_request_read', 'run_secret_scanning', 'ui_get',
+    'load_tools',
+    'get_me',
+    'get_commit',
+    'get_file_contents',
+    'get_latest_release',
+    'list_branches',
+    'list_commits',
+    'list_issues',
+    'list_pull_requests',
+    'list_tags',
+    'search_code',
+    'search_issues',
+    'search_pull_requests',
+    'search_repositories',
+    'search_users',
+    'issue_read',
+    'pull_request_read',
+    'run_secret_scanning',
+    'ui_get',
   ]) {
     assert.equal(mcp(tool, auth()).kind, 'allow', tool);
   }
@@ -27,16 +73,23 @@ test('GitHub MCP read tools and on-demand loader are allowed without write autho
 
 test('every mapped GitHub MCP write needs its trigger and then returns an approval prompt', () => {
   const allowedCases = [
-    ['create_branch', 'branch'], ['create_branch', 'commit'],
+    ['create_branch', 'branch'],
+    ['create_branch', 'commit'],
     ['create_pull_request', 'pr'],
     ['merge_pull_request', 'merge'],
-    ['push_files', 'remoteFile'], ['create_or_update_file', 'remoteFile'],
+    ['push_files', 'remoteFile'],
+    ['create_or_update_file', 'remoteFile'],
     ['update_pull_request', 'prEdit'],
     ['pull_request_review_write', 'review'],
-    ['add_comment_to_pending_review', 'review'], ['add_comment_to_pending_review', 'comment'],
-    ['add_reply_to_pull_request_comment', 'comment'], ['add_reply_to_pull_request_comment', 'review'],
-    ['add_issue_comment', 'comment'], ['update_issue_comment', 'comment'],
-    ['issue_write', 'issue'], ['sub_issue_write', 'issue'], ['update_issue_status', 'issue'],
+    ['add_comment_to_pending_review', 'review'],
+    ['add_comment_to_pending_review', 'comment'],
+    ['add_reply_to_pull_request_comment', 'comment'],
+    ['add_reply_to_pull_request_comment', 'review'],
+    ['add_issue_comment', 'comment'],
+    ['update_issue_comment', 'comment'],
+    ['issue_write', 'issue'],
+    ['sub_issue_write', 'issue'],
+    ['update_issue_status', 'issue'],
   ];
   for (const [tool, category] of allowedCases) {
     const args = tool === 'create_pull_request' ? VALID_PR : {};
@@ -52,8 +105,16 @@ test('every mapped GitHub MCP write needs its trigger and then returns an approv
 
 test('authorization categories remain isolated and do not cross-authorize MCP writes', () => {
   for (const category of ['commit', 'push', 'merge', 'pr', 'branch']) {
-    assert.equal(mcp('push_files', auth(category)).kind, 'deny', `push_files with only ${category}`);
-    assert.equal(mcp('create_or_update_file', auth(category)).kind, 'deny', `create_or_update_file with only ${category}`);
+    assert.equal(
+      mcp('push_files', auth(category)).kind,
+      'deny',
+      `push_files with only ${category}`,
+    );
+    assert.equal(
+      mcp('create_or_update_file', auth(category)).kind,
+      'deny',
+      `create_or_update_file with only ${category}`,
+    );
   }
   assert.equal(mcp('create_pull_request', auth('commit'), VALID_PR).kind, 'deny');
   assert.equal(mcp('merge_pull_request', auth('pr')).kind, 'deny');
@@ -72,17 +133,29 @@ test('create_pull_request validates head/base/title/body before asking for confi
     assert.equal(result.kind, 'deny', `head=${head}`);
     assert.match(result.reason, /head must not be master\/main/, `head=${head}`);
   }
-  const same = mcp('create_pull_request', auth('pr'), { ...VALID_PR, head: 'feature/same', base: 'feature/same' });
+  const same = mcp('create_pull_request', auth('pr'), {
+    ...VALID_PR,
+    head: 'feature/same',
+    base: 'feature/same',
+  });
   assert.equal(same.kind, 'deny');
   assert.match(same.reason, /base and head must differ/);
   // Same branch name in a different repository (fork owner prefix) is not the same ref.
   const fork = mcp('create_pull_request', auth('pr'), {
-    ...VALID_PR, owner: 'upstream', head: 'contributor:feature/same', base: 'feature/same',
+    ...VALID_PR,
+    owner: 'upstream',
+    head: 'contributor:feature/same',
+    base: 'feature/same',
   });
   assert.equal(fork.kind, 'ask');
   for (const patch of [
-    { title: '' }, { title: '   ' }, { body: '' }, { body: '  \n ' },
-    { body: undefined }, { head: '' }, { base: '' },
+    { title: '' },
+    { title: ' '.repeat(3) },
+    { body: '' },
+    { body: '  \n ' },
+    { body: undefined },
+    { head: '' },
+    { base: '' },
   ]) {
     const result = mcp('create_pull_request', auth('pr'), { ...VALID_PR, ...patch });
     assert.equal(result.kind, 'deny', JSON.stringify(patch));
@@ -122,8 +195,12 @@ test('ambiguous mentions ask about the ambiguity; missing authorization denies',
 
 test('GitHub MCP write tools outside the map stay blocked even with every trigger', () => {
   for (const tool of [
-    'create_repository', 'delete_file', 'fork_repository', 'request_copilot_review',
-    'update_pull_request_branch', 'some_future_write_tool',
+    'create_repository',
+    'delete_file',
+    'fork_repository',
+    'request_copilot_review',
+    'update_pull_request_branch',
+    'some_future_write_tool',
   ]) {
     const result = mcp(tool, auth(...ALL));
     assert.equal(result.kind, 'deny', tool);
@@ -133,8 +210,18 @@ test('GitHub MCP write tools outside the map stay blocked even with every trigge
 
 test('non-GitHub MCP servers and ordinary tools are not governed by this guard', () => {
   assert.equal(mcp('get_me', auth()).kind, 'allow');
-  const other = evaluateToolCall({ name: 'mcp__other__delete_everything', arguments: {} }, { authorization: auth() });
+  const other = evaluateToolCall(
+    { name: 'mcp__other__delete_everything', arguments: {} },
+    { authorization: auth() },
+  );
   assert.equal(other.kind, 'allow');
-  const read = evaluateToolCall({ name: 'read', arguments: { file_path: 'README.md' } }, { authorization: auth() });
+  const readArguments = {
+    // eslint-disable-next-line camelcase -- external read tool argument uses snake_case
+    file_path: 'README.md',
+  };
+  const read = evaluateToolCall(
+    { name: 'read', arguments: readArguments },
+    { authorization: auth() },
+  );
   assert.equal(read.kind, 'allow');
 });

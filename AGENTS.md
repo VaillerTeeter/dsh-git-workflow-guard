@@ -9,7 +9,7 @@ subagent and hard-guards Git, gh, shell, and GitHub MCP tool calls before they
 execute.
 
 The plugin itself does not modify repositories, install Git hooks, or access the
-network. The plugin requires DSH `^0.3.0-rc.4`.
+network. The plugin requires DSH `^0.3.0-rc.4` and Node.js `>=22.13`.
 
 ## Nature
 
@@ -63,6 +63,7 @@ example collection and has no browser client.
 
 The tree lists every repository file (excluding `.git/`, `node_modules/`, and local temporary caches) with a brief purpose for each file.
 
+<!-- editorconfig-checker-disable -->
 ```text
 dsh-git-workflow-guard/
 ├─ .editorconfig  # EditorConfig rules: UTF-8, LF, 2-space indent; Markdown keeps trailing spaces and GPL LICENSE indentation is unchecked.
@@ -147,6 +148,7 @@ dsh-git-workflow-guard/
    ├─ plugin.test.mjs  # Tests apply registers prompt/pre-execute/guard hooks and exercises allow/deny/ask behavior with a mock ctx.
    └─ shell-command.test.mjs  # Tests shell tokenization, git global-option parsing (-C/-c/repo overrides), and gh/executable recognition.
 ```
+<!-- editorconfig-checker-enable -->
 
 ## Development Commands
 

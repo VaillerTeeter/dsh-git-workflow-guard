@@ -1,17 +1,31 @@
 import path from 'node:path';
 
+/* eslint-disable max-depth, security/detect-object-injection,
+  security/detect-possible-timing-attacks -- bounded token-index loops over caller-provided
+  command strings; policy token comparisons are not secret comparisons. */
+
 const OPERATORS = new Set([';', '\n', '\r', '|', '&']);
 const CD_COMMANDS = new Set(['cd', 'chdir', 'set-location', 'sl']);
+const INFO_OPTIONS = new Set(['--version', '-v', '--help', '-h']);
 const READ_ONLY_GLOBAL_OPTIONS = new Set([
-  '--no-pager', '--paginate', '-P', '--no-replace-objects', '--literal-pathspecs',
-  '--glob-pathspecs', '--noglob-pathspecs', '--icase-pathspecs', '--no-optional-locks',
+  '--no-pager',
+  '--paginate',
+  '-P',
+  '--no-replace-objects',
+  '--literal-pathspecs',
+  '--glob-pathspecs',
+  '--noglob-pathspecs',
+  '--icase-pathspecs',
+  '--no-optional-locks',
 ]);
 
-/**
- * Split a PowerShell/Bash command line into simple-command segments on
- * unquoted control operators. Quotes are removed from tokens, so arguments such
- * as a commit message containing ";" stay inside one token.
+/*
+Split a PowerShell/Bash command line into simple-command segments on
+unquoted control operators. Quotes are removed from tokens, so arguments such
+as a commit message containing ";" stay inside one token.
+ * @param command
  */
+// eslint-disable-next-line max-lines-per-function, complexity, sonarjs/cognitive-complexity -- character-by-character quote-aware tokenizer
 export function splitShellSegments(command) {
   const text = typeof command === 'string' ? command : '';
   const segments = [];
@@ -21,14 +35,18 @@ export function splitShellSegments(command) {
   let quote = null;
 
   const pushToken = () => {
-    if (!hasToken) return;
+    if (!hasToken) {
+      return;
+    }
     tokens.push(token);
     token = '';
     hasToken = false;
   };
   const pushSegment = () => {
     pushToken();
-    if (tokens.length > 0) segments.push(tokens);
+    if (tokens.length > 0) {
+      segments.push(tokens);
+    }
     tokens = [];
   };
 
@@ -42,10 +60,11 @@ export function splitShellSegments(command) {
         } else {
           quote = null;
         }
-      } else if (ch === '`' && quote === '"' && index + 1 < text.length) {
-        token += text[index + 1];
-        index += 1;
-      } else if (ch === '\\' && quote === '"' && text[index + 1] === '"') {
+      } else if (
+        quote === '"' &&
+        index + 1 < text.length &&
+        (ch === '`' || (ch === '\\' && text[index + 1] === '"'))
+      ) {
         token += text[index + 1];
         index += 1;
       } else {
@@ -59,31 +78,35 @@ export function splitShellSegments(command) {
       hasToken = true;
       continue;
     }
-    if (ch === '`') {
-      if (index + 1 < text.length) {
-        const next = text[index + 1];
-        if (next === '\n' || next === '\r') {
-          index += 1;
-          if (next === '\r' && text[index + 1] === '\n') index += 1;
-          continue;
-        }
-        token += next;
-        hasToken = true;
+    if (ch === '`' && index + 1 < text.length) {
+      const next = text[index + 1];
+      if (next === '\n' || next === '\r') {
         index += 1;
+        if (next === '\r' && text[index + 1] === '\n') {
+          index += 1;
+        }
         continue;
       }
+      token += next;
+      hasToken = true;
+      index += 1;
+      continue;
     }
     if (ch === '\\' && index + 1 < text.length) {
       const next = text[index + 1];
       if (next === '\n' || next === '\r') {
         index += 1;
-        if (next === '\r' && text[index + 1] === '\n') index += 1;
+        if (next === '\r' && text[index + 1] === '\n') {
+          index += 1;
+        }
         continue;
       }
     }
     if (OPERATORS.has(ch)) {
       pushSegment();
-      if ((ch === '|' || ch === '&') && text[index + 1] === ch) index += 1;
+      if ((ch === '|' || ch === '&') && text[index + 1] === ch) {
+        index += 1;
+      }
       continue;
     }
     if (/\s/u.test(ch)) {
@@ -97,12 +120,15 @@ export function splitShellSegments(command) {
   return segments;
 }
 
-function normalizeExecutable(token) {
-  const base = String(token || '').split(/[\\/]/u).pop()?.toLowerCase() || '';
+function normalizeExecutable(token = '') {
+  const base = String(token).split(/[\\/]/u).pop()?.toLowerCase() || '';
   return base.replace(/\.(?:exe|cmd|bat|ps1)$/u, '');
 }
 
-/** Skip PowerShell call operators, `env`, and leading VAR=value assignments. */
+/*
+Skip PowerShell call operators, `env`, and leading VAR=value assignments.
+ * @param tokens
+ */
 export function locateCommand(tokens) {
   let index = 0;
   while (index < tokens.length) {
@@ -111,29 +137,39 @@ export function locateCommand(tokens) {
       index += 1;
       continue;
     }
-    if (/^[A-Za-z_][A-Za-z0-9_]*=/u.test(token)) {
+    if (/^[A-Za-z_]\w*=/u.test(token)) {
       index += 1;
       continue;
     }
     break;
   }
-  if (index >= tokens.length) return null;
-  return { name: tokens[index], executable: normalizeExecutable(tokens[index]), next: index + 1 };
+  return index >= tokens.length
+    ? null
+    : { name: tokens[index], executable: normalizeExecutable(tokens[index]), next: index + 1 };
 }
 
 export function isChangeDirectoryCommand(invocation) {
-  return invocation !== null && (CD_COMMANDS.has(invocation.executable) || CD_COMMANDS.has(invocation.name.toLowerCase()));
+  return (
+    invocation !== null &&
+    (CD_COMMANDS.has(invocation.executable) || CD_COMMANDS.has(invocation.name.toLowerCase()))
+  );
 }
 
-/**
- * Recognize `git ...` and return the subcommand, remaining arguments, and the
- * effective working directory after applying any leading `-C <path>` options.
+/*
+Recognize `git ...` and return the subcommand, remaining arguments, and the
+effective working directory after applying any leading `-C <path>` options.
+ * @param invocation
+ * @param tokens
+ * @param baseCwd
  */
+// eslint-disable-next-line max-lines-per-function, complexity, sonarjs/cognitive-complexity -- Git global-option grammar parser
 export function parseGitInvocation(invocation, tokens, baseCwd) {
-  if (invocation.executable !== 'git') return null;
+  if (invocation.executable !== 'git') {
+    return null;
+  }
   let cwd = path.resolve(baseCwd);
-  let indirect = false;
-  let infoOnly = false;
+  let isIndirect = false;
+  let isInfoOnly = false;
   let index = invocation.next;
   let invalid = null;
 
@@ -166,7 +202,7 @@ export function parseGitInvocation(invocation, tokens, baseCwd) {
       continue;
     }
     if (token === '--git-dir' || token === '--work-tree') {
-      indirect = true;
+      isIndirect = true;
       if (index + 1 >= tokens.length) {
         invalid = `git ${token} is missing its value`;
         break;
@@ -175,12 +211,12 @@ export function parseGitInvocation(invocation, tokens, baseCwd) {
       continue;
     }
     if (token.startsWith('--git-dir=') || token.startsWith('--work-tree=')) {
-      indirect = true;
+      isIndirect = true;
       index += 1;
       continue;
     }
-    if (token === '--version' || token === '-v' || token === '--help' || token === '-h') {
-      infoOnly = true;
+    if (INFO_OPTIONS.has(token)) {
+      isInfoOnly = true;
       index += 1;
       continue;
     }
@@ -200,27 +236,34 @@ export function parseGitInvocation(invocation, tokens, baseCwd) {
   }
 
   if (invalid !== null) {
-    return { kind: 'git', invalid, cwd, indirect, infoOnly };
+    return { kind: 'git', invalid, cwd, indirect: isIndirect, infoOnly: isInfoOnly };
   }
-  if (infoOnly || index >= tokens.length) {
-    return { kind: 'git', infoOnly: true, cwd, indirect };
+  if (isInfoOnly || index >= tokens.length) {
+    return { kind: 'git', infoOnly: true, cwd, indirect: isIndirect };
   }
   return {
     kind: 'git',
     subcommand: tokens[index].toLowerCase(),
     args: tokens.slice(index + 1),
     cwd,
-    indirect,
+    indirect: isIndirect,
   };
 }
 
-/** Recognize `gh ...`; the caller decides which subcommands are read-only. */
+/*
+Recognize `gh ...`; the caller decides which subcommands are read-only.
+ * @param invocation
+ * @param tokens
+ */
+// eslint-disable-next-line complexity -- explicit gh global-option and subcommand parser
 export function parseGhInvocation(invocation, tokens) {
-  if (invocation.executable !== 'gh') return null;
+  if (invocation.executable !== 'gh') {
+    return null;
+  }
   let index = invocation.next;
   while (index < tokens.length && tokens[index].startsWith('-')) {
     const token = tokens[index];
-    if (token === '--version' || token === '-v' || token === '--help' || token === '-h') {
+    if (INFO_OPTIONS.has(token)) {
       return { kind: 'gh', infoOnly: true };
     }
     if (token === '--repo' || token === '-R') {
@@ -233,17 +276,22 @@ export function parseGhInvocation(invocation, tokens) {
     }
     return { kind: 'gh', invalid: `unsupported global gh option: ${token}` };
   }
-  if (index >= tokens.length) return { kind: 'gh', infoOnly: true };
+  if (index >= tokens.length) {
+    return { kind: 'gh', infoOnly: true };
+  }
   const main = tokens[index].toLowerCase();
   // `gh api` takes its endpoint and flags directly; it has no nested
   // subcommand like `gh pr view` or `gh issue list`.
-  if (main === 'api') return { kind: 'gh', main, sub: null, args: tokens.slice(index + 1) };
+  if (main === 'api') {
+    return { kind: 'gh', main, sub: null, args: tokens.slice(index + 1) };
+  }
   const sub = tokens[index + 1]?.toLowerCase() ?? null;
   return { kind: 'gh', main, sub, args: tokens.slice(index + 2) };
 }
 
 export function parseInvocation(tokens, baseCwd) {
   const invocation = locateCommand(tokens);
-  if (invocation === null) return null;
-  return parseGitInvocation(invocation, tokens, baseCwd) ?? parseGhInvocation(invocation, tokens);
+  return invocation === null
+    ? null
+    : (parseGitInvocation(invocation, tokens, baseCwd) ?? parseGhInvocation(invocation, tokens));
 }

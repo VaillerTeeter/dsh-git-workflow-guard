@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
+
 import { locateCommand, parseInvocation, splitShellSegments } from '../src/host/shell-command.js';
 
 const cwd = path.resolve('/work/example');
-const parse = (command, base = cwd) => {
+const parse = (command) => {
   const segments = splitShellSegments(command);
-  return segments.map((tokens) => parseInvocation(tokens, base));
+  return segments.map((tokens) => parseInvocation(tokens, cwd));
 };
 
 test('shell tokenizer splits control operators but preserves quoted content', () => {
@@ -75,7 +76,7 @@ test('gh and executable paths are recognized; unrelated commands are ignored', (
   assert.equal(plain, null);
 
   assert.equal(parseInvocation(['git.cmd', 'status'], cwd).subcommand, 'status');
-  const absolute = '"C:\\Program Files\\Git\\cmd\\git.exe" status';
+  const absolute = String.raw`"C:\Program Files\Git\cmd\git.exe" status`;
   assert.equal(parse(absolute)[0].subcommand, 'status');
   assert.equal(parse('& git status')[0].subcommand, 'status');
   assert.equal(parse('FOO=bar git status')[0].subcommand, 'status');

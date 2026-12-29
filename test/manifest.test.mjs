@@ -23,6 +23,7 @@ test('manifest exports and files describe the Host-only global bundle', async ()
   assert.ok(manifest.files.includes('src/host'));
   assert.ok(manifest.files.includes('locale/*.json'));
   for (const locale of ['zh', 'en']) {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- reads a manifest-listed locale fixture
     const meta = JSON.parse(await readFile(path.join(root, 'locale', `${locale}.json`), 'utf8'));
     assert.equal(typeof meta.meta.title, 'string');
     assert.equal(typeof meta.meta.description, 'string');

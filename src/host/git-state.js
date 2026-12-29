@@ -2,23 +2,36 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-export const FEATURE_BRANCH_PATTERN = /^(?:feat|fix|chore)\/[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;
+/* eslint-disable security/detect-non-literal-fs-filename, security/detect-unsafe-regex,
+  sonarjs/no-os-command-from-path, sonarjs/super-linear-regex -- paths are resolved from the
+  caller's working directory or a validated .git pointer, and read-only Git probes intentionally
+  invoke the CLI resolved from PATH. */
+
+export const FEATURE_BRANCH_PATTERN =
+  /^(?:feat|fix|chore)\/[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;
 
 export function isFeatureBranch(branch) {
   return typeof branch === 'string' && FEATURE_BRANCH_PATTERN.test(branch);
 }
 
-/** True for the protected integration branches; `feature/master` is not protected. */
+/*
+True for the protected integration branches; `feature/master` is not protected.
+ * @param branch
+ */
 export function isProtectedBranch(branch) {
-  if (typeof branch !== 'string') return false;
+  if (typeof branch !== 'string') {
+    return false;
+  }
   const normalized = branch.replace(/^refs\/heads\//iu, '').toLowerCase();
   return normalized === 'master' || normalized === 'main';
 }
 
-/**
- * Locate the Git directory for a working directory, including linked worktrees
- * whose `.git` entry is a `gitdir:` pointer file.
+/*
+Locate the Git directory for a working directory, including linked worktrees
+whose `.git` entry is a `gitdir:` pointer file.
+ * @param startDir
  */
+// eslint-disable-next-line complexity, sonarjs/cognitive-complexity -- walks ancestor directories safely
 export function findGitDirectory(startDir) {
   let current;
   try {
@@ -28,29 +41,39 @@ export function findGitDirectory(startDir) {
   }
   for (;;) {
     const dotGit = path.join(current, '.git');
-    let info = null;
+    let info;
     try {
       info = statSync(dotGit);
     } catch {
-      info = null;
+      // No usable .git entry here; continue with the parent directory.
     }
-    if (info?.isDirectory()) return { root: current, gitDir: dotGit };
+    if (info?.isDirectory()) {
+      return { root: current, gitDir: dotGit };
+    }
     if (info?.isFile()) {
       try {
         const match = /^gitdir:\s*(.+?)\s*$/imu.exec(readFileSync(dotGit, 'utf8'));
-        if (match) return { root: current, gitDir: path.resolve(current, match[1]) };
+        // eslint-disable-next-line max-depth -- pointer branch is already the uncommon path
+        if (match) {
+          return { root: current, gitDir: path.resolve(current, match[1]) };
+        }
       } catch {
         // Unreadable pointer: treat the directory as not belonging to a repository.
       }
       return null;
     }
     const parent = path.dirname(current);
-    if (parent === current) return null;
+    if (parent === current) {
+      return null;
+    }
     current = parent;
   }
 }
 
-/** Read the current branch from HEAD without invoking Git. */
+/*
+Read the current branch from HEAD without invoking Git.
+ * @param gitDir
+ */
 export function readCurrentBranch(gitDir) {
   try {
     const head = readFileSync(path.join(gitDir, 'HEAD'), 'utf8').trim();
@@ -61,9 +84,10 @@ export function readCurrentBranch(gitDir) {
   }
 }
 
-/**
- * Read-only check through Git itself. Uses ignored stdio (no pipes) so it also
- * works under restricted Windows sandboxes. Exit 1 means staged changes exist.
+/*
+Read-only check through Git itself. Uses ignored stdio (no pipes) so it also
+works under restricted Windows sandboxes. Exit 1 means staged changes exist.
+ * @param cwd
  */
 export function defaultHasStagedChanges(cwd) {
   const result = spawnSync('git', ['diff', '--cached', '--quiet'], {
@@ -72,16 +96,26 @@ export function defaultHasStagedChanges(cwd) {
     windowsHide: true,
     timeout: 5000,
   });
-  if (result.error) return { known: false, reason: result.error.message };
-  if (result.status === 0) return { known: true, hasStagedChanges: false };
-  if (result.status === 1) return { known: true, hasStagedChanges: true };
-  return { known: false, reason: `git diff --cached --quiet exited with status ${String(result.status)}` };
+  if (result.error) {
+    return { known: false, reason: result.error.message };
+  }
+  if (result.status === 0) {
+    return { known: true, hasStagedChanges: false };
+  }
+  if (result.status === 1) {
+    return { known: true, hasStagedChanges: true };
+  }
+  return {
+    known: false,
+    reason: `git diff --cached --quiet exited with status ${String(result.status)}`,
+  };
 }
 
-/**
- * A history rewrite requires a clean tracked working tree and index. Untracked
- * files are ignored because Git leaves them alone during a rebase. Both checks
- * use ignored stdio for the same sandbox compatibility as staging detection.
+/*
+A history rewrite requires a clean tracked working tree and index. Untracked
+files are ignored because Git leaves them alone during a rebase. Both checks
+use ignored stdio for the same sandbox compatibility as staging detection.
+ * @param cwd
  */
 export function defaultHasUncommittedChanges(cwd) {
   const unstaged = spawnSync('git', ['diff', '--quiet'], {
@@ -90,9 +124,14 @@ export function defaultHasUncommittedChanges(cwd) {
     windowsHide: true,
     timeout: 5000,
   });
-  if (unstaged.error) return { known: false, reason: unstaged.error.message };
+  if (unstaged.error) {
+    return { known: false, reason: unstaged.error.message };
+  }
   if (unstaged.status !== 0 && unstaged.status !== 1) {
-    return { known: false, reason: `git diff --quiet exited with status ${String(unstaged.status)}` };
+    return {
+      known: false,
+      reason: `git diff --quiet exited with status ${String(unstaged.status)}`,
+    };
   }
   const staged = spawnSync('git', ['diff', '--cached', '--quiet'], {
     cwd,
@@ -100,17 +139,23 @@ export function defaultHasUncommittedChanges(cwd) {
     windowsHide: true,
     timeout: 5000,
   });
-  if (staged.error) return { known: false, reason: staged.error.message };
+  if (staged.error) {
+    return { known: false, reason: staged.error.message };
+  }
   if (staged.status !== 0 && staged.status !== 1) {
-    return { known: false, reason: `git diff --cached --quiet exited with status ${String(staged.status)}` };
+    return {
+      known: false,
+      reason: `git diff --cached --quiet exited with status ${String(staged.status)}`,
+    };
   }
   return { known: true, hasUncommittedChanges: unstaged.status === 1 || staged.status === 1 };
 }
 
-/**
- * Detect whether HEAD resolves to a commit. A fresh `git init` repository has
- * an unborn HEAD (exit 1); this is the only case where the first commit may
- * land on the initial default branch instead of a feature branch.
+/*
+Detect whether HEAD resolves to a commit. A fresh `git init` repository has
+an unborn HEAD (exit 1); this is the only case where the first commit may
+land on the initial default branch instead of a feature branch.
+ * @param cwd
  */
 export function defaultHasCommits(cwd) {
   const result = spawnSync('git', ['rev-parse', '--verify', '--quiet', 'HEAD'], {
@@ -119,18 +164,30 @@ export function defaultHasCommits(cwd) {
     windowsHide: true,
     timeout: 5000,
   });
-  if (result.error) return { known: false, reason: result.error.message };
-  if (result.status === 0) return { known: true, hasCommits: true };
-  if (result.status === 1) return { known: true, hasCommits: false };
-  return { known: false, reason: `git rev-parse --verify --quiet HEAD exited with status ${String(result.status)}` };
+  if (result.error) {
+    return { known: false, reason: result.error.message };
+  }
+  if (result.status === 0) {
+    return { known: true, hasCommits: true };
+  }
+  if (result.status === 1) {
+    return { known: true, hasCommits: false };
+  }
+  return {
+    known: false,
+    reason: `git rev-parse --verify --quiet HEAD exited with status ${String(result.status)}`,
+  };
 }
 
-/**
- * Inspect the repository containing `cwd`. For commit checks the index is
- * queried too (and, when requested, whether HEAD has a commit yet); push
- * checks only need the branch. Unknown state is reported as `ok: false` so
- * the guard can fail closed instead of guessing.
+/*
+Inspect the repository containing `cwd`. For commit checks the index is
+queried too (and, when requested, whether HEAD has a commit yet); push
+checks only need the branch. Unknown state is reported as `ok: false` so
+the guard can fail closed instead of guessing.
+ * @param cwd
+ * @param options
  */
+// eslint-disable-next-line max-lines-per-function, complexity, sonarjs/cognitive-complexity -- cohesive fail-closed repository probe
 export function inspectRepository(cwd, options = {}) {
   const {
     checkStaged = false,
@@ -146,7 +203,11 @@ export function inspectRepository(cwd, options = {}) {
   }
   const branch = readCurrentBranch(repository.gitDir);
   if (branch === null) {
-    return { ok: false, gitDir: repository.gitDir, reason: 'HEAD is detached or its branch cannot be read' };
+    return {
+      ok: false,
+      gitDir: repository.gitDir,
+      reason: 'HEAD is detached or its branch cannot be read',
+    };
   }
   const result = { ok: true, branch, root: repository.root, gitDir: repository.gitDir };
   if (checkStaged) {
@@ -154,10 +215,18 @@ export function inspectRepository(cwd, options = {}) {
     try {
       staged = hasStagedChanges(cwd);
     } catch (error) {
-      return { ...result, ok: false, reason: `could not inspect the staging area: ${error.message}` };
+      return {
+        ...result,
+        ok: false,
+        reason: `could not inspect the staging area: ${error.message}`,
+      };
     }
     if (!staged?.known) {
-      return { ...result, ok: false, reason: staged?.reason || 'could not inspect the staging area' };
+      return {
+        ...result,
+        ok: false,
+        reason: staged?.reason || 'could not inspect the staging area',
+      };
     }
     result.hasStagedChanges = staged.hasStagedChanges === true;
   }
@@ -178,10 +247,18 @@ export function inspectRepository(cwd, options = {}) {
     try {
       clean = hasUncommittedChanges(cwd);
     } catch (error) {
-      return { ...result, ok: false, reason: `could not inspect working tree cleanliness: ${error.message}` };
+      return {
+        ...result,
+        ok: false,
+        reason: `could not inspect working tree cleanliness: ${error.message}`,
+      };
     }
     if (!clean?.known) {
-      return { ...result, ok: false, reason: clean?.reason || 'could not inspect working tree cleanliness' };
+      return {
+        ...result,
+        ok: false,
+        reason: clean?.reason || 'could not inspect working tree cleanliness',
+      };
     }
     result.hasUncommittedChanges = clean.hasUncommittedChanges === true;
   }

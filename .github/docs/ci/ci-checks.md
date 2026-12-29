@@ -108,9 +108,9 @@
 
 ### License 合规检查
 
-- 仅运行 Node.js 检查：`license-checker --onlyAllow "MIT;Apache-2.0;BSD-2-Clause;BSD-3-Clause;ISC;CC0-1.0;Unlicense;0BSD" --excludePrivatePackages`
+- 仅运行 Node.js 检查：`license-checker --production --onlyAllow "MIT;Apache-2.0;BSD-2-Clause;BSD-3-Clause;ISC;CC0-1.0;Unlicense;0BSD;GPL-3.0-only" --excludePrivatePackages`
 - [.licensed.yml](../../../.lintrc/security/.licensed.yml) 只启用 `npm` 来源，允许的许可证与上面的列表一致
-- 实际依赖：没有运行时或开发依赖，许可证检查应直接通过
+- 实际运行时不带任何 npm 依赖；ESLint、Prettier、Knip、TypeScript、CSpell、Biome 等检查工具都属于开发依赖，不会打进安装包，也不参与 `--production` 检查；包自身的 `GPL-3.0-only` 仍会由 `license-checker` 检查，因此白名单包含该许可证
 
 ---
 

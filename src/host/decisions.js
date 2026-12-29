@@ -24,7 +24,11 @@ export function askDecision(labelEn, labelZh) {
   };
 }
 
-/** A write that is authorized by the latest message but still needs a fresh UI confirmation. */
+/*
+A write that is authorized by the latest message but still needs a fresh UI confirmation.
+ * @param labelEn
+ * @param labelZh
+ */
 export function confirmDecision(labelEn, labelZh) {
   return {
     kind: 'ask',
@@ -36,18 +40,26 @@ export function confirmDecision(labelEn, labelZh) {
   };
 }
 
-/**
- * Allow on an explicit trigger, ask when the message is ambiguous, and deny
- * when no trigger exists. A write keyword in a question/rule discussion never
- * silently becomes permission.
+/*
+Allow on an explicit trigger, ask when the message is ambiguous, and deny
+when no trigger exists. A write keyword in a question/rule discussion never
+silently becomes permission.
+ * @param auth
+ * @param categories
+ * @param labelEn
+ * @param labelZh
  */
 export function decideAuthorization(auth, categories, labelEn, labelZh) {
   const status = authorizationStatus(auth, categories);
-  if (status === 'allowed') return allowDecision();
-  if (status === 'ambiguous') return askDecision(labelEn, labelZh);
+  if (status === 'allowed') {
+    return allowDecision();
+  }
+  if (status === 'ambiguous') {
+    return askDecision(labelEn, labelZh);
+  }
   return denyDecision(
-    `Git workflow rule: ${labelEn} requires an explicit user instruction in the latest human message. `
-    + `No valid authorization was found. "改完了 / 做好了 / 完成了 / 写好了" does not authorize a Git write. `
-    + 'STOP: state the rule and ask the user for explicit confirmation.',
+    `Git workflow rule: ${labelEn} requires an explicit user instruction in the latest human message. ` +
+      `No valid authorization was found. "改完了 / 做好了 / 完成了 / 写好了" does not authorize a Git write. ` +
+      'STOP: state the rule and ask the user for explicit confirmation.',
   );
 }

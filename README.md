@@ -22,7 +22,7 @@
 没有明确指令时，禁止任何 Git/GitHub 写操作。“改完了 / 做好了 / 完成了 / 写好了”不算授权。
 
 | 操作 | 需要的明确触发词（示例） |
-|---|---|
+| --- | --- |
 | 本地 `git commit` | `提交`、`commit` |
 | `git push` | `push`、`推送` |
 | 创建/切换到本地功能分支、切回基线分支 | `创建分支`、`建分支`、`切换到 … 分支`、`切回 main`、`create branch`、`switch branch`、`switch to main` 等带创建/切换动词的表达；或与 `提交` 同时出现时自动允许先建功能分支 |
@@ -65,7 +65,7 @@
 ### 允许的 Git 写例外（各自独立授权）
 
 | 命令 | 强制条件 |
-|---|---|
+| --- | --- |
 | `git switch -c feat\|fix\|chore/<description>`、`git switch <已有功能分支>` | 最新消息有明确“提交”或“建分支”类授权；目标必须匹配 `feat/`、`fix/`、`chore/` 前缀；拒绝 `--force-create`、`--detach`、`--orphan` 等选项 |
 | `git switch main`、`git switch master`，「切回/切换到主分支」 | 最新消息有明确“提交”或“建分支”类授权；只允许直接切换到已有基线分支，不能用 `-c/--create` 创建 `main/master` |
 | `git branch -m <new-name>`、`git branch --move <new-name>`、`--move=<new-name>` | 只需明确分支授权；**只能重命名当前本地分支**，且新名字必须匹配 `feat/`、`fix/`、`chore/` 前缀；现有提交随分支一起移动，不改写历史；拒绝 `-M`/force、显式指定旧分支再给新名字、`-d/-D/--delete` 和其他 branch 写形式；`--git-dir/--work-tree` 与 `terminal_send` 写同样拒绝 |
@@ -132,6 +132,8 @@ MCP 服务器当前在 DSH 中配置为 `toolLoading: on-demand`：先调用 `mc
 - 建议同时在 GitHub 仓库启用分支保护（禁止 force push、禁止直接推 `master/main`），并在需要时给仓库添加 `commit-msg`/`pre-push` Git 钩子作为 DSH 之外的防线。
 
 ## 测试
+
+需要 Node.js 22.13 或更高版本与 npm。运行时只使用 Node 内置模块；lint 与检查工具属于开发依赖，通过 `npm ci` 安装。
 
 ```powershell
 npm test

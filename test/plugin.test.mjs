@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+
 import { apply, inject, POLICY_ERROR } from '../src/index.js';
 
 const repoCwd = 'D:/work/插件/background-skin';
+const noop = () => {};
+const next = () => ({ kind: 'allow' });
 
 function createHarness() {
   const labels = [];
@@ -16,18 +19,18 @@ function createHarness() {
     },
     on(event, listener) {
       listeners.push({ event, listener });
-      return () => {};
+      return noop;
     },
     systemPrompt: {
       section(config) {
         sections.push(config);
-        return () => {};
+        return noop;
       },
     },
     tools: {
       guard(guard) {
         guards.push(guard);
-        return () => {};
+        return noop;
       },
     },
     workingDirectory: {
@@ -47,7 +50,9 @@ function execution(command, userText, options = {}) {
       session: {
         header: { cwd: repoCwd },
         deriveMessages() {
-          return [{ role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: userText }] }];
+          return [
+            { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: userText }] },
+          ];
         },
       },
     },
@@ -65,7 +70,7 @@ test('apply registers the global prompt, pre-execute approval gate, and monotoni
     'dsh-git-workflow-guard: tool guard',
   ]);
   assert.equal(harness.sections.length, 1);
-  const section = harness.sections[0];
+  const [section] = harness.sections;
   assert.equal(section.name, 'local:git-workflow-rules');
   assert.equal(section.order, 145);
   assert.equal(section.interpolate, false);
@@ -84,19 +89,29 @@ test('apply registers the global prompt, pre-execute approval gate, and monotoni
 test('the installed guard denies unapproved writes and reads before dispatch', () => {
   const harness = createHarness();
   apply(harness.ctx);
-  const guard = harness.guards[0];
+  const [guard] = harness.guards;
 
   assert.equal(guard(execution('git status', '改完了')), undefined);
-  assert.equal(guard(execution('mcp__github__get_me', '改完了', { name: 'mcp__github__get_me', arguments: {} })), undefined);
+  assert.equal(
+    guard(
+      execution('mcp__github__get_me', '改完了', { name: 'mcp__github__get_me', arguments: {} }),
+    ),
+    undefined,
+  );
 
   const add = guard(execution('git add README.md', '提交'));
   assert.equal(add.info.code, 'GIT_WORKFLOW_DENIED');
   assert.match(add.reason, /NEVER use git add/);
 
   const commit = guard(execution('git commit -m "test: x"', '提交'));
-  assert.match(commit.reason, /Staging area is empty|could not verify|never commit directly to master\/main/i);
+  assert.match(
+    commit.reason,
+    /Staging area is empty|could not verify|never commit directly to master\/main/i,
+  );
 
-  const mcpDelete = guard(execution('', '提交', { name: 'mcp__github__delete_file', arguments: {} }));
+  const mcpDelete = guard(
+    execution('', '提交', { name: 'mcp__github__delete_file', arguments: {} }),
+  );
   assert.match(mcpDelete.reason, /not permitted by the MCP operation map/);
 
   const ghWrite = guard(execution('gh pr create --title x', '提交'));
@@ -107,7 +122,6 @@ test('pre-execute returns deny for blocked calls, ask for ambiguous triggers, an
   const harness = createHarness();
   apply(harness.ctx);
   const pre = harness.listeners[0].listener;
-  const next = async () => ({ kind: 'allow' });
 
   const read = await pre(execution('git status', '改完了'), next);
   assert.deepEqual(read, { kind: 'allow' });
@@ -122,18 +136,35 @@ test('pre-execute returns deny for blocked calls, ask for ambiguous triggers, an
   assert.match(ask.displayReason.en, /Allow this git commit/);
   assert.match(ask.displayReason.zh, /git commit 提交/);
 
-  const mcpAsk = await pre(execution('', '要创建 PR 吗？', { name: 'mcp__github__create_pull_request', arguments: {} }), next);
+  const mcpAsk = await pre(
+    execution('', '要创建 PR 吗？', { name: 'mcp__github__create_pull_request', arguments: {} }),
+    next,
+  );
   assert.equal(mcpAsk.kind, 'ask');
   assert.match(mcpAsk.displayReason.zh, /创建 PR/);
 
   const validPr = {
-    owner: 'o', repo: 'r', title: 'Add feature', body: 'Summary', head: 'feat/demo', base: 'master',
+    owner: 'o',
+    repo: 'r',
+    title: 'Add feature',
+    body: 'Summary',
+    head: 'feat/demo',
+    base: 'master',
   };
-  const mcpAllowed = await pre(execution('', '创建 PR', { name: 'mcp__github__create_pull_request', arguments: validPr }), next);
+  const mcpAllowed = await pre(
+    execution('', '创建 PR', { name: 'mcp__github__create_pull_request', arguments: validPr }),
+    next,
+  );
   assert.equal(mcpAllowed.kind, 'ask');
   assert.match(mcpAllowed.reason, /fresh interactive confirmation/);
   assert.match(mcpAllowed.displayReason.zh, /创建 PR/);
-  const mcpBlocked = await pre(execution('', '创建 PR', { name: 'mcp__github__create_pull_request', arguments: { ...validPr, head: 'master' } }), next);
+  const mcpBlocked = await pre(
+    execution('', '创建 PR', {
+      name: 'mcp__github__create_pull_request',
+      arguments: { ...validPr, head: 'master' },
+    }),
+    next,
+  );
   assert.equal(mcpBlocked.kind, 'deny');
   assert.match(mcpBlocked.reason, /head must not be master\/main/);
 });

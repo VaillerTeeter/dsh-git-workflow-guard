@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { analyzeAuthorization, authorizationStatus, latestUserPrompt } from '../src/host/authorization.js';
 
-const list = (set) => [...set].sort();
+import {
+  analyzeAuthorization,
+  authorizationStatus,
+  latestUserPrompt,
+} from '../src/host/authorization.js';
+
+const compareCategories = (left, right) => (left < right ? -1 : 1);
+const list = (set) => [...set].toSorted(compareCategories);
 
 test('explicit write triggers map to the correct operation categories', () => {
   assert.deepEqual(list(analyzeAuthorization('提交').allowed), ['commit']);
@@ -10,14 +16,20 @@ test('explicit write triggers map to the correct operation categories', () => {
   assert.deepEqual(list(both.allowed), ['commit', 'push']);
   assert.deepEqual(list(analyzeAuthorization('push').allowed), ['push']);
   assert.deepEqual(list(analyzeAuthorization('推送一下').allowed), ['push']);
-  assert.deepEqual(list(analyzeAuthorization('请创建分支 feat/demo 并提交').allowed), ['branch', 'commit']);
+  assert.deepEqual(list(analyzeAuthorization('请创建分支 feat/demo 并提交').allowed), [
+    'branch',
+    'commit',
+  ]);
   assert.deepEqual(list(analyzeAuthorization('切换到 fix/bug 分支').allowed), ['branch']);
   assert.deepEqual(list(analyzeAuthorization('创建 PR').allowed), ['pr']);
   assert.deepEqual(list(analyzeAuthorization('open a pull request').allowed), ['pr']);
   assert.deepEqual(list(analyzeAuthorization('合并这个 PR').allowed), ['merge']);
   assert.deepEqual(list(analyzeAuthorization('merge').allowed), ['merge']);
   assert.deepEqual(list(analyzeAuthorization('直接改 GitHub 上的文件').allowed), ['remoteFile']);
-  assert.deepEqual(list(analyzeAuthorization('use push_files to update the remote file directly').allowed), ['remoteFile']);
+  assert.deepEqual(
+    list(analyzeAuthorization('use push_files to update the remote file directly').allowed),
+    ['remoteFile'],
+  );
 });
 
 test('non-trigger completion phrases never authorize a write', () => {
@@ -154,7 +166,10 @@ test('PR edit/close, review, comment, and issue triggers stay in their own categ
   assert.deepEqual(list(analyzeAuthorization('回复这条 PR 评论').allowed), ['comment']);
   assert.deepEqual(list(analyzeAuthorization('创建 issue').allowed), ['issue']);
   assert.deepEqual(list(analyzeAuthorization('关闭这个 issue').allowed), ['issue']);
-  assert.deepEqual(list(analyzeAuthorization('add a comment to the issue').allowed), ['comment', 'issue']);
+  assert.deepEqual(list(analyzeAuthorization('add a comment to the issue').allowed), [
+    'comment',
+    'issue',
+  ]);
 
   // Creating a PR is not permission to edit or close it.
   assert.equal(analyzeAuthorization('创建 PR').allowed.has('prEdit'), false);
@@ -175,7 +190,7 @@ test('negations do not authorize, including English contractions', () => {
     ['先别 push', 'push'],
     ['不要合并这个 PR', 'merge'],
     ["don't commit yet", 'commit'],
-    ["do not push this", 'push'],
+    ['do not push this', 'push'],
     ['never merge that', 'merge'],
   ]) {
     const result = analyzeAuthorization(text);
@@ -220,24 +235,49 @@ test('latestUserPrompt selects only the latest original human message', () => {
       deriveMessages() {
         return [
           { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '改完了' }] },
-          { role: 'assistant', source: { kind: 'model' }, content: [{ type: 'text', text: '请提交' }] },
-          { role: 'user', source: { kind: 'plugin', plugin: 'reminder' }, content: [{ type: 'text', text: '提交' }] },
-          { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '整理后请提交。' }, { type: 'image' }] },
+          {
+            role: 'assistant',
+            source: { kind: 'model' },
+            content: [{ type: 'text', text: '请提交' }],
+          },
+          {
+            role: 'user',
+            source: { kind: 'plugin', plugin: 'reminder' },
+            content: [{ type: 'text', text: '提交' }],
+          },
+          {
+            role: 'user',
+            source: { kind: 'user' },
+            content: [{ type: 'text', text: '整理后请提交。' }, { type: 'image' }],
+          },
         ];
       },
     },
   };
   assert.equal(latestUserPrompt(agent), '整理后请提交。');
-  assert.equal(latestUserPrompt({ session: { deriveMessages() { throw new Error('closed'); } } }), '');
+  assert.equal(
+    latestUserPrompt({
+      session: {
+        deriveMessages() {
+          throw new Error('closed');
+        },
+      },
+    }),
+    '',
+  );
   assert.equal(latestUserPrompt(null), '');
 
   const pluginOnly = {
     session: {
       deriveMessages() {
-        return [{ role: 'user', source: { kind: 'plugin' }, content: [{ type: 'text', text: '提交' }] }];
+        return [
+          { role: 'user', source: { kind: 'plugin' }, content: [{ type: 'text', text: '提交' }] },
+        ];
       },
     },
   };
   assert.equal(latestUserPrompt(pluginOnly), '');
-  assert.deepEqual(list(analyzeAuthorization(latestUserPrompt(pluginOnly)).allowed), []);
+  const pluginPrompt = latestUserPrompt(pluginOnly);
+  const pluginAuthorization = analyzeAuthorization(pluginPrompt);
+  assert.deepEqual(list(pluginAuthorization.allowed), []);
 });
