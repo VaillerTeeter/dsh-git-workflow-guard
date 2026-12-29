@@ -1,2 +1,2 @@
 # Python YAML linter used by the strict YAML lint workflow.
-yamllint==1.35.1
+yamllint==1.38.0
